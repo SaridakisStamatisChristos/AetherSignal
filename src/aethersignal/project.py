@@ -56,6 +56,8 @@ def validate_document(d):
         if a["dtype"] not in ("<f8","<c16"): raise ValidationError("unsupported canonical dtype")
     for name in ("views","extensions"):
         if name in d and not isinstance(d[name],dict): raise ValidationError("invalid "+name)
+    positions=d.get("views",{}).get("positions",{})
+    if not isinstance(positions,dict) or any(not isinstance(k,str) or not isinstance(v,(tuple,list)) or len(v)!=2 or any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>1e8 for x in v) for k,v in positions.items()): raise ValidationError("invalid graph positions")
     canonical(d)
 
 CURRENT_SCHEMA="aethersignal.project/1.0"
@@ -172,9 +174,10 @@ class Project:
         if path.suffix==".asig":
             with zipfile.ZipFile(path) as z:
                 seen=set(); total=0
+                if len(z.infolist())>257: raise ResourceLimit("archive member count")
                 for m in z.infolist():
                     p=PurePosixPath(m.filename)
-                    if p.is_absolute() or ".." in p.parts or "\\" in m.filename or ":" in m.filename or m.filename.casefold() in seen or stat.S_ISLNK(m.external_attr>>16):
+                    if m.is_dir() or p.is_absolute() or ".." in p.parts or "\\" in m.filename or ":" in m.filename or m.filename.casefold() in seen or stat.S_ISLNK(m.external_attr>>16):
                         raise ValidationError("unsafe archive member")
                     seen.add(m.filename.casefold()); total+=m.file_size
                     if m.file_size>256*2**20 or total>MAX_BYTES or m.file_size>max(1,m.compress_size)*1000: raise ResourceLimit("archive expansion limit")

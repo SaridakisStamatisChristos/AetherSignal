@@ -1,5 +1,5 @@
 """Hash-checked run bundles, exact signal metadata and publication exports."""
-import csv, hashlib, io, json, os, shutil, subprocess, tempfile
+import csv, hashlib, io, json, os, shutil, subprocess, tempfile, re
 from pathlib import Path
 from math import ceil
 import numpy as np
@@ -266,15 +266,30 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False,cancel=None):
         if temp.exists(): shutil.rmtree(temp)
     return path
 
+def _safe_filename(name):
+    return isinstance(name,str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]{1,200}",name)) and name not in (".","..") and not name.endswith(".") and name.split(".")[0].upper() not in {"CON","PRN","AUX","NUL",*(f"COM{i}" for i in range(1,10)),*(f"LPT{i}" for i in range(1,10))}
+
 def inspect_run(path):
     path=Path(path); manifest=path/"run.json"
+    if path.is_symlink(): raise ValidationError("unsafe run directory")
     if manifest.is_symlink() or manifest.stat().st_size>64*2**20: raise ValidationError("unsafe run manifest")
     m=strict_json(manifest.read_bytes())
     if m.get("schema")!="aethersignal.run/1.0": raise ValidationError("unknown run schema")
     identity={k:v for k,v in m.items() if k not in ("run_id","outputs","files")}
     if digest(identity)!=m.get("run_id"): raise ValidationError("run identity mismatch")
+    if not isinstance(m.get("files"),dict) or not isinstance(m.get("outputs"),dict) or not isinstance(m.get("project"),dict): raise ValidationError("invalid run index")
+    expected=set(m["project"]["outputs"])
+    if set(m["outputs"])!=expected or "project.asig" not in m["files"]: raise ValidationError("run output index mismatch")
+    if len({f.casefold() for f in m["files"]})!=len(m["files"]): raise ValidationError("case-colliding artifact index")
+    used=set()
+    for name,e in m["outputs"].items():
+        if not isinstance(e,dict) or not isinstance(e.get("artifacts"),dict) or not isinstance(e.get("metadata"),dict): raise ValidationError("invalid output index")
+        snapshot=e.get("snapshot")
+        if not isinstance(snapshot,str) or snapshot in used or snapshot not in m["files"]: raise ValidationError("missing or duplicate snapshot index")
+        used.add(snapshot)
+        if any(not isinstance(f,str) or f not in m["files"] for f in e["artifacts"].values()): raise ValidationError("unindexed output artifact")
     for f,h in m["files"].items():
-        if Path(f).name!=f or "/" in f or "\\" in f or (path/f).is_symlink() or not (path/f).is_file() or sha(path/f)!=h:
+        if not _safe_filename(f) or not isinstance(h,str) or not re.fullmatch("[0-9a-f]{64}",h) or (path/f).is_symlink() or not (path/f).is_file() or sha(path/f)!=h:
             raise ValidationError("artifact hash/path mismatch: "+f)
     return m
 
@@ -282,25 +297,35 @@ def _safe_npz(path):
     import zipfile
     with zipfile.ZipFile(path) as z:
         infos=z.infolist(); names=[i.filename for i in infos]
-        if len(infos)>64 or len(set(names))!=len(names) or sum(i.file_size for i in infos)>MAX_BYTES:
+        if len(infos)>64 or len({n.casefold() for n in names})!=len(names) or sum(i.file_size for i in infos)>MAX_BYTES:
             raise ResourceLimit("snapshot array budget")
         arrays={}
         for i in infos:
-            if not i.filename.endswith(".npy") or "/" in i.filename or "\\" in i.filename or i.file_size>MAX_BYTES:
+            if not i.filename.endswith(".npy") or not _safe_filename(i.filename) or i.file_size>MAX_BYTES:
                 raise ValidationError("invalid snapshot member")
             with z.open(i) as f: arrays[i.filename[:-4]]=bounded_npy(f.read(MAX_BYTES+1))
         return arrays
 
 def _restore_value(a,m):
     kind=m["kind"]
-    if kind=="signal": return Signal(a["data"],_clock(m),tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
+    if kind=="signal":
+        s=Signal(a["data"],_clock(m),tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
+        if list(s.data.shape)!=m["shape"] or s.data.dtype.str!=m["dtype"] or a["data"].dtype.str!=m["dtype"] or not np.array_equal(a["time_s"],s.time): raise ValidationError("signal snapshot axis/shape/dtype mismatch")
+        return s
     if kind=="spectrum":
         meta={k:v for k,v in m.items() if k not in ("kind","scale","units")}
-        return Spectrum(readonly(a["frequency_hz"]),readonly(a["values"]),readonly(a["coefficients"]) if "coefficients" in a else None,m["scale"],meta,tuple(m["units"]))
+        hz,v=a["frequency_hz"],a["values"]
+        if hz.ndim!=1 or v.ndim!=2 or v.shape!=(len(m["units"]),len(hz)) or np.iscomplexobj(v) or np.any(v<0) or not np.all(np.isfinite(hz)) or not np.all(np.isfinite(v)): raise ValidationError("invalid spectrum axes or values")
+        if "coefficients" in a and (a["coefficients"].shape!=v.shape or not np.all(np.isfinite(a["coefficients"]))): raise ValidationError("invalid spectrum coefficients")
+        return Spectrum(readonly(hz),readonly(v),readonly(a["coefficients"]) if "coefficients" in a else None,m["scale"],meta,tuple(m["units"]))
     if kind=="time_frequency":
         sm=m["signal"]; s=Signal(a["original_data"],_clock(sm),tuple(sm["units"]),tuple(sm["channels"]),sm.get("metadata",{}))
         meta={k:v for k,v in m.items() if k not in ("kind","signal")}
-        return TimeFrequency(readonly(a["time_s"]),readonly(a["frequency_hz"]),readonly(a["coefficients"]),readonly(a["power"]),meta,s)
+        time,hz,X,P=a["time_s"],a["frequency_hz"],a["coefficients"],a["power"]
+        if time.ndim!=1 or hz.ndim!=1 or X.shape!=(s.data.shape[0],len(hz),len(time)) or P.shape!=X.shape or np.iscomplexobj(P) or np.any(P<0) or any(not np.all(np.isfinite(v)) for v in (time,hz,X,P)): raise ValidationError("invalid time-frequency axes or values")
+        result=TimeFrequency(readonly(time),readonly(hz),readonly(X),readonly(P),meta,s)
+        if not np.array_equal(a["valid_frames"],result.valid_mask): raise ValidationError("invalid STFT frame mask")
+        return result
     if kind=="filter": return FilterSpec(rational(m["fs"]),a["coefficients"],m["realization"],m["label"])
     if kind=="correlation":
         v=a["values"]
@@ -328,6 +353,7 @@ def restore_run(path):
         if _hash(v)!=m["node_hashes"][name.removesuffix(".out")]: raise ValidationError("snapshot result hash mismatch: "+name)
         outputs[name]=v
     p=Project.load(path/"project.asig")
+    if set(outputs)!=set(p.document["outputs"]): raise ValidationError("snapshot outputs differ from project")
     if p.hash!=m["project_hash"]:
         # Pre-normalization v1 bundles retain the original manifest hash.
         from .project import digest, normalize_document
@@ -429,12 +455,15 @@ def export_exchange_record(value,path,record_type,run_id="external"):
     if path.exists(): raise FileExistsError(path)
     tmp=Path(tempfile.mkdtemp(prefix=".exchange-",dir=path.parent))
     try:
-        (tmp/"arrays").mkdir(); records=[]
+        (tmp/"arrays").mkdir(); records=[]; total=0; seen=set()
         for k,a in sorted(arrays.items()):
-            if not k.replace("_","").isalnum(): raise ValidationError("invalid array ID")
+            if not isinstance(k,str) or not re.fullmatch("[A-Za-z0-9_]{1,64}",k) or not _safe_filename(k+".npy") or k.casefold() in seen: raise ValidationError("invalid array ID")
+            seen.add(k.casefold())
             a=np.asarray(a)
             if a.dtype.kind not in "biufc" or a.ndim>4 or a.nbytes>MAX_BYTES: raise ValidationError("invalid exchange array")
             f=tmp/"arrays"/(k+".npy"); np.save(f,a,allow_pickle=False)
+            total+=f.stat().st_size
+            if total>MAX_BYTES: raise ResourceLimit("exchange budget")
             records.append({"id":k,"path":"arrays/"+k+".npy","shape":list(a.shape),"dtype":a.dtype.str,"size":f.stat().st_size,"sha256":sha(f)})
         manifest={"schema":"aether.exchange/1.0","producer":{"name":"AetherSignal","version":"1.0.0rc1"},"record_type":record_type,"source_run_id":run_id,"metadata":meta,"arrays":records}
         (tmp/"exchange.json").write_bytes(canonical(manifest))
@@ -449,10 +478,12 @@ def import_exchange_record(path):
     m=strict_json(f.read_bytes())
     kinds={"uniform_series":"signal","spectrum":"spectrum","time_frequency":"time_frequency","sweep":"metrics","experiment":"metrics"}
     if m.get("schema")!="aether.exchange/1.0" or m.get("record_type") not in kinds or m["metadata"]["kind"]!=kinds[m["record_type"]]: raise ValidationError("unsupported exchange record")
-    arrays={}; total=0
+    if not isinstance(m.get("arrays"),list) or len(m["arrays"])>512: raise ValidationError("invalid exchange array index")
+    arrays={}; total=0; seen=set()
     for a in m["arrays"]:
         id=a["id"]
-        if not isinstance(id,str) or not id.replace("_","").isalnum() or id in arrays or a["path"]!="arrays/"+id+".npy": raise ValidationError("unsafe array ID/path")
+        if not isinstance(id,str) or not re.fullmatch("[A-Za-z0-9_]{1,64}",id) or not _safe_filename(id+".npy") or id.casefold() in seen or a["path"]!="arrays/"+id+".npy": raise ValidationError("unsafe array ID/path")
+        seen.add(id.casefold())
         f=path/a["path"]
         if f.is_symlink() or f.parent.is_symlink() or f.stat().st_size!=a["size"] or sha(f)!=a["sha256"]: raise ValidationError("array integrity mismatch")
         total+=a["size"]
@@ -460,7 +491,16 @@ def import_exchange_record(path):
         x=bounded_npy(f.read_bytes())
         if list(x.shape)!=a["shape"] or x.dtype.str!=a["dtype"]: raise ValidationError("array metadata mismatch")
         arrays[id]=x
-    return _restore_value(arrays,m["metadata"])
+    value=_restore_value(arrays,m["metadata"])
+    from .core.types import unit_definition
+    if isinstance(value,Signal):
+        for u in value.units: unit_definition(u)
+    if m["record_type"]=="sweep" and "valid_rows" in value:
+        rows=value.get("parameters"); metrics=value.get("metrics"); valid=value["valid_rows"]; status=value.get("status",())
+        if not isinstance(rows,np.ndarray) or not isinstance(metrics,np.ndarray) or rows.ndim!=2 or metrics.ndim!=2 or len(rows)!=len(metrics) or valid.shape!=(len(rows),) or valid.dtype.kind!="b" or len(status)!=len(rows) or any(s not in ("complete","failed","cancelled") for s in status) or not np.array_equal(valid,[s=="complete" for s in status]): raise ValidationError("invalid sweep rows or validity")
+        if len(value.get("units",()))!=metrics.shape[1]: raise ValidationError("invalid sweep metric units")
+        for u in value["units"]: unit_definition(u)
+    return value
 
 def write_npy(s,path,overwrite=False):
     path=Path(path); side=path.with_suffix(path.suffix+".json")
