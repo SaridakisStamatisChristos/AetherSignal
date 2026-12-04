@@ -1,0 +1,218 @@
+{
+  "schema": "aethersignal.campaigns/1",
+  "scope": "A–F",
+  "groups": [
+    {
+      "id": "A1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "A2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "A3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "A4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "A5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "B1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "B2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "B3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "B4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "B5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "C1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "C2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "C3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "C4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "C5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "D1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "D2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "D3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "D4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "D5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "E1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "E2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "E3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "E4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "E5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "F1",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "F2",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "F3",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "F4",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    },
+    {
+      "id": "F5",
+      "status": "UNVERIFIED",
+      "source": "Master Implementation Handoff",
+      "acceptance": "All corresponding numbered handoff gates",
+      "evidence": []
+    }
+  ],
+  "release": "not qualified",
+  "notes": "Initial ledger; no group closed by file presence."
+}
