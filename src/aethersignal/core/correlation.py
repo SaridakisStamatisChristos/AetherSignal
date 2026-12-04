@@ -17,14 +17,24 @@ def correlation(x,y,normalization="raw"):
     for u in (*x.units,*y.units): unit_definition(u)
     admit(x.data.shape[0],x.n+y.n-1,arrays=3)
     lags=sp.correlation_lags(x.n,y.n)
-    r=np.stack([sp.correlate(a,b) for a,b in zip(x.data,y.data)])
-    if normalization=="biased" or normalization=="unbiased":
-        if x.n!=y.n: raise ValidationError("equal lengths required")
-        r=r/(x.n if normalization=="biased" else x.n-np.abs(lags))
-    elif normalization=="coefficient":
-        d=np.sqrt(np.sum(abs(x.data)**2,axis=-1)*np.sum(abs(y.data)**2,axis=-1))
-        r=np.ma.array(r/np.where(d>0,d,1)[:,None],mask=np.broadcast_to((d==0)[:,None],r.shape))
-    elif normalization!="raw": raise ValidationError("invalid normalization")
+    if normalization=="coefficient":
+        rows=[]; valid=[]
+        def normalized(a):
+            # Normalize each input before multiplying energies; avoids overflow/underflow
+            # even when the raw correlation cannot be represented in float64.
+            scale=max(float(np.max(abs(a.real))),float(np.max(abs(a.imag))))
+            if scale==0: return np.zeros_like(a),False
+            b=a/scale; return b/np.linalg.norm(b),True
+        for a,b in zip(x.data,y.data):
+            u,ok1=normalized(a); v,ok2=normalized(b)
+            rows.append(sp.correlate(u,v)); valid.append(ok1 and ok2)
+        r=np.stack(rows); r=np.ma.array(r,mask=np.broadcast_to(~np.array(valid)[:,None],r.shape))
+    else:
+        if normalization not in ("raw","biased","unbiased"): raise ValidationError("invalid normalization")
+        r=np.stack([sp.correlate(a,b) for a,b in zip(x.data,y.data)])
+        if normalization in ("biased","unbiased"):
+            if x.n!=y.n: raise ValidationError("equal lengths required")
+            r=r/(x.n if normalization=="biased" else x.n-np.abs(lags))
     if not np.all(np.isfinite(np.ma.asarray(r).compressed())): raise NumericalError("correlation overflow")
     return lags,r
 

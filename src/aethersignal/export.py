@@ -385,6 +385,12 @@ def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",over
     count=timeline.frame_count
     annotation=fig.text(.01,.008,"",fontsize=9,color="#334155")
     markers=[ax.plot([],[],marker="o",color="#f97316",linestyle="none",markersize=5)[0] for ax in axes]
+    from matplotlib.patches import Rectangle
+    spans=[]
+    if scene=="chirp":
+        for ax in axes:
+            patch=Rectangle((a,0),0,1,transform=ax.get_xaxis_transform(),facecolor="#f59e0b",alpha=.12,edgecolor="none",zorder=0)
+            ax.add_artist(patch); spans.append(patch)
     states=[]
     fd,tmp=tempfile.mkstemp(suffix=".mp4",dir=path.parent); os.close(fd)
     log=tempfile.TemporaryFile()
@@ -401,7 +407,12 @@ def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",over
                 else: marker.set_data([],[])
             note=f"Physical cursor {t:.6f} s | video {state['video_time_s']:.3f} s"
             if state["stft"]:
-                frame=next(iter(state["stft"].values())); note+=f" | STFT bin peak {frame['ridge_hz']:.3f} Hz"+("" if frame["interior"] else " (padded)")
+                frame=next(iter(state["stft"].values()))
+                if frame["ridge_hz"] is not None: note+=f" | STFT bin peak {frame['ridge_hz']:.3f} Hz"
+                else: note+=" | STFT peak undefined"
+                note+="" if frame["interior"] else " (padded)"
+                for patch in spans:
+                    patch.set_x(frame["window_start_s"]); patch.set_width(frame["window_end_s"]-frame["window_start_s"])
             annotation.set_text(note)
             fig.canvas.draw()
             if i in (0,count//2,count-1):
@@ -499,6 +510,8 @@ def import_exchange_record(path):
         rows=value.get("parameters"); metrics=value.get("metrics"); valid=value["valid_rows"]; status=value.get("status",())
         if not isinstance(rows,np.ndarray) or not isinstance(metrics,np.ndarray) or rows.ndim!=2 or metrics.ndim!=2 or len(rows)!=len(metrics) or valid.shape!=(len(rows),) or valid.dtype.kind!="b" or len(status)!=len(rows) or any(s not in ("complete","failed","cancelled") for s in status) or not np.array_equal(valid,[s=="complete" for s in status]): raise ValidationError("invalid sweep rows or validity")
         if len(value.get("units",()))!=metrics.shape[1]: raise ValidationError("invalid sweep metric units")
+        for field,width in (("parameter_names",rows.shape[1]),("metric_names",metrics.shape[1])):
+            if field in value and (len(value[field])!=width or len(set(value[field]))!=width or any(not isinstance(n,str) or not n for n in value[field])): raise ValidationError("invalid sweep column names")
         for u in value["units"]: unit_definition(u)
     return value
 
