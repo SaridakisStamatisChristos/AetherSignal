@@ -6,3 +6,6 @@ __pycache__/
 dist/
 build/
 outputs/
+
+.venv.previous/
+.aethersignal-install.lock

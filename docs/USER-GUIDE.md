@@ -11,3 +11,9 @@ EX01 aliasing, EX02 Fourier synthesis, EX03 leakage, EX04 Welch, EX05 FIR, EX06 
 ## Interchange
 aethersignal schema tone prints a node type schema. validate reports structural diagnostics. Use .npz for a single-file exact sample snapshot; CSV/NPY include sidecars with hashes. NPY without sidecar requires explicit sample rate. WAV supports explicit normalization or counts; 24-bit values returned by SciPy use a 32-bit left-justified container. Original file remains unchanged.
 The exchange SDK contains grid sweep, mathematical allowlist, research metadata and sampled control response adapters. These are local fixture protocols, not verified live compatibility with sibling applications.
+
+## Installation recovery and readiness
+
+The installers share a cross-platform Python implementation. Deactivate the target virtual environment before replacing it. The previous environment is temporarily renamed to `.venv.previous`; a handled failure restores it at its original path, so absolute virtualenv launcher paths remain valid. A process kill or power loss can interrupt this sequence. If `.aethersignal-install.lock` remains, first ensure no installer process is running. Preserve both environments; inspect `.venv/pyvenv.cfg` and `.venv.previous/pyvenv.cfg`, move a failed new environment aside, restore the previous directory to `.venv`, and only then remove the stale lock. Do not delete the previous environment blindly. An existing non-virtualenv or symlink is refused.
+
+`aethersignal doctor --json --profile core` checks supported Python and core dependencies; `--profile studio` also exercises an actual offscreen Qt widget and Agg canvas in a child process. Missing FFmpeg/ffprobe is reported separately as movie unavailable. Prepared wheelhouses are verified against actual SHA-256, manifest and exact requested profile before touching an installed environment. No-index installation is enforced for that path.

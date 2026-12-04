@@ -5,11 +5,26 @@ from . import __version__, Project, Engine
 from .core.types import ValidationError, NumericalError, ResourceLimit, CapabilityUnavailable, Cancelled
 from .experiments import catalog, iter_sweep, measurements
 from .project import canonical
-def doctor():
-    return {"version":__version__,"python":sys.version.split()[0],"backend":"cpu","numpy":importlib.util.find_spec("numpy") is not None,"scipy":importlib.util.find_spec("scipy") is not None,"studio":all(importlib.util.find_spec(x) is not None for x in ("PySide6","pyqtgraph")),"export":importlib.util.find_spec("matplotlib") is not None,"ffmpeg":shutil.which("ffmpeg"),"ffprobe":shutil.which("ffprobe")}
+def doctor(profile=None):
+    result={"version":__version__,"python":sys.version.split()[0],"backend":"cpu","numpy":importlib.util.find_spec("numpy") is not None,"scipy":importlib.util.find_spec("scipy") is not None,"studio":all(importlib.util.find_spec(x) is not None for x in ("PySide6","pyqtgraph")),"export":importlib.util.find_spec("matplotlib") is not None,"ffmpeg":shutil.which("ffmpeg"),"ffprobe":shutil.which("ffprobe")}
+    result["supported_python"]=sys.version_info[:2] in ((3,11),(3,12))
+    result["core_ready"]=result["supported_python"] and result["numpy"] and result["scipy"]
+    result["movie_ready"]=bool(result["export"] and result["ffmpeg"] and result["ffprobe"])
+    result["missing_capabilities"]=[name for name in ("studio","export","ffmpeg","ffprobe") if not result[name]]
+    if profile in ("studio","dev"):
+        import subprocess,os
+        env={**os.environ,"QT_QPA_PLATFORM":"offscreen","MPLBACKEND":"Agg"}
+        command="from PySide6.QtWidgets import QApplication,QWidget; from matplotlib.figure import Figure; from matplotlib.backends.backend_agg import FigureCanvasAgg; app=QApplication([]); w=QWidget(); w.resize(64,64); assert not w.grab().isNull(); f=Figure(); FigureCanvasAgg(f).draw()"
+        try:
+            result["offscreen_ready"]=result["studio"] and result["export"] and subprocess.run([sys.executable,"-c",command],env=env,capture_output=True,timeout=30).returncode==0
+        except (OSError,subprocess.TimeoutExpired): result["offscreen_ready"]=False
+    result["profile"]=profile
+    result["profile_ready"]=bool(result["core_ready"] and (profile not in ("studio","dev") or result.get("offscreen_ready",False)) and (profile!="dev" or importlib.util.find_spec("pytest") is not None))
+    return result
+
 def parser():
     p=argparse.ArgumentParser(prog="aethersignal"); s=p.add_subparsers(dest="cmd",required=True)
-    q=s.add_parser("doctor"); q.add_argument("--json",action="store_true")
+    q=s.add_parser("doctor"); q.add_argument("--json",action="store_true"); q.add_argument("--profile",choices=["core","studio","dev"])
     q=s.add_parser("migrate"); q.add_argument("project"); q.add_argument("--out",required=True)
     q=s.add_parser("schema"); q.add_argument("kind")
     q=s.add_parser("studio"); q.add_argument("project",nargs="?")
@@ -28,7 +43,9 @@ def parser():
 def main(argv=None):
     a=parser().parse_args(argv)
     try:
-        if a.cmd=="doctor": result=doctor()
+        if a.cmd=="doctor":
+            result=doctor(a.profile)
+            if a.profile and not result["profile_ready"]: print(json.dumps(result)); return 4
         elif a.cmd=="migrate":
             p=Project.migrate_file(a.project,a.out); result={"project":a.out,"hash":p.hash}
         elif a.cmd=="schema":
