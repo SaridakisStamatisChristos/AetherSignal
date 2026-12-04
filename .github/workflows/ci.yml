@@ -54,6 +54,8 @@ jobs:
           python -m aethersignal validate demo.asig --json
           python -m aethersignal run demo.asig --out outputs/chirp
           python -m aethersignal export outputs/chirp --format svg,png,npz,csv --out outputs/figures
+      - name: Materialize editable examples
+        run: python tools/materialize_examples.py
       - name: Build distribution
         run: python -m build
       - name: Generate native wheelhouse and hash lock
@@ -76,7 +78,7 @@ jobs:
           .\aether.ps1 run demo.asig --out outputs/offline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Benchmark smoke
-        run: python benchmarks/run.py
+        run: python benchmarks/run.py --suite smoke --out ci-evidence/benchmark-smoke.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,5 +88,6 @@ jobs:
             outputs/
             dist/
             ci-evidence/
+            examples/generated/
             wheelhouse/requirements.lock
             wheelhouse/manifest.json

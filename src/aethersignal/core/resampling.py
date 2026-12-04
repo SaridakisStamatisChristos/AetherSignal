@@ -10,7 +10,9 @@ def resample(s,up,down,window=("kaiser",5.),padtype="constant"):
     if max(up,down)>10000: raise ResourceLimit("resampling factor limit")
     n=(s.n*up+down-1)//down
     admit(s.data.shape[0],n,arrays=4)
+    if isinstance(window,list) and window and isinstance(window[0],str): window=tuple(window)
     if isinstance(window,list) or isinstance(window,np.ndarray):
+        if np.iscomplexobj(window): raise ValidationError("custom resampling taps must be real")
         w=np.asarray(window,dtype=float)
         if w.ndim!=1 or len(w)%2!=1 or len(w)>200001 or not np.all(np.isfinite(w)) or not np.allclose(w,w[::-1],rtol=1e-12,atol=1e-14):
             raise ValidationError("custom filter must be odd symmetric real")

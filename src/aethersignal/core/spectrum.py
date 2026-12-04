@@ -22,6 +22,7 @@ class Spectrum:
         return np.ma.array(np.angle(self.complex_coefficients),mask=np.abs(self.complex_coefficients)==0)
 
 def window_array(window,n):
+    if isinstance(window,list) and window and isinstance(window[0],str): window=tuple(window)
     w=sp.get_window(window,n,fftbins=True) if isinstance(window,(str,tuple)) else np.asarray(window,dtype=float)
     if w.shape!=(n,) or not np.all(np.isfinite(w)) or np.sum(w*w)<=0: raise ValidationError("invalid window")
     return w

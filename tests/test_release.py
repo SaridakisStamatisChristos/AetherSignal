@@ -15,10 +15,8 @@ def test_offline_python_guard(tmp_path,monkeypatch):
     p=tmp_path/"run"; r.export(p,("npz","svg","png"))
     assert restore_run(p).run_id==r.run_id
 
+@pytest.mark.skipif(os.environ.get("AETHERSIGNAL_RELEASE")!="1",reason="release movie lane not enabled")
 def test_release_movie(tmp_path):
-    if os.environ.get("AETHERSIGNAL_RELEASE")!="1":
-        # Fast development lane is explicit; release lane always enables this test.
-        return
     root=Path(os.environ.get("AETHERSIGNAL_EVIDENCE",str(tmp_path))); root.mkdir(parents=True,exist_ok=True)
     r=Engine().run(catalog()["chirp-stft"]); p=root/"chirp-1080p.mp4"
     start=time.perf_counter(); result=render_movie(r,p,5,30,(1920,1080))

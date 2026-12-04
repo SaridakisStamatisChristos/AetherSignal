@@ -127,7 +127,51 @@ def compile_project(project):
     while pending:
         for a in deps[pending.pop()]:
             if a not in reachable: reachable.add(a); pending.append(a)
-    return nodes,incoming,[k for k in order if k in reachable],selected
+    order=[k for k in order if k in reachable]
+    # Conservative live-array and temporary admission before executing any node.
+    from collections import Counter
+    uses=Counter(a for k in order for a in incoming[k].values()); uses.update(selected)
+    estimated={}; live=0
+    for k in order:
+        kind=nodes[k]["kind"]; p=nodes[k]["params"]; typ=REGISTRY[kind][1]
+        ins={port:meta[a] for port,a in incoming[k].items()}
+        out=meta[k]
+        retained=4096; temporary=4096
+        if typ=="signal":
+            retained=out[1]*out[3]*16; temporary=retained*4
+        elif typ=="spectrum":
+            x=ins["in"]; n=x[1]; segment=p.get("segment",256) if kind=="welch" else n
+            if type(segment) is not int or not 1<=segment<=n: raise ValidationError("invalid spectrum segment: "+k)
+            if kind=="welch":
+                hop=p.get("hop",128)
+                if type(hop) is not int or not 1<=hop<=segment: raise ValidationError("invalid Welch hop")
+            m=p.get("nfft") or segment
+            if type(m) is not int or m<segment: raise ValidationError("invalid nfft")
+            admit(x[3],m,arrays=5); retained=m*(24*x[3]+8); temporary=m*x[3]*80
+        elif typ=="timefreq":
+            x=ins["in"]; n=x[1]; length=p.get("length",256); hop=p.get("hop",64); m=p.get("nfft") or length
+            if any(type(v) is not int for v in (length,hop,m)) or not 1<=hop<=length<=n or m<length: raise ValidationError("invalid STFT dimensions")
+            frames=n//hop+2*length//hop+4
+            retained=frames*m*x[3]*24+n*x[3]*16; temporary=frames*m*x[3]*40
+        elif typ in ("array","correlation"):
+            x,y=ins["x"],ins["y"]; n=x[1]+y[1]-1; admit(x[3],n,arrays=3)
+            retained=n*(x[3]*16+8); temporary=retained*3
+        elif typ=="symbols":
+            count=len(p["bits"]) if p.get("bits") is not None else p.get("count",4096); spb=p.get("samples_per_symbol",4)
+            if type(count) is not int or type(spb) is not int or min(count,spb)<1: raise ValidationError("invalid symbol dimensions")
+            n=(count if p.get("scheme","qpsk")=="bpsk" else (count+1)//2)*spb; admit(1,n,arrays=5)
+            retained=n*16+count*32; temporary=retained*3
+        elif typ=="filter":
+            retained=16*p.get("taps",128) if type(p.get("taps",128)) is int else 4096; temporary=retained*4
+        elif typ=="response":
+            n=len(p["frequency_hz"]) if p.get("frequency_hz") is not None else 2048
+            retained=n*80; temporary=retained*3
+        if live+max(retained,temporary)>MAX_BYTES: raise ResourceLimit("preflight memory budget at node "+k)
+        estimated[k]=retained; live+=retained
+        for a in incoming[k].values():
+            uses[a]-=1
+            if uses[a]==0: live-=estimated[a]
+    return nodes,incoming,order,selected
 
 def _bytes(v):
     if isinstance(v,np.ndarray): return v.nbytes

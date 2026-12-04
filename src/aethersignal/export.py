@@ -313,3 +313,47 @@ def import_control_response(times, values, clock, units=("1",), channels=()):
     if ts.shape!=(s.n,) or not np.all(np.isfinite(ts)) or not np.allclose(ts,s.time,rtol=0,atol=1e-10/float(clock.rate)):
         raise ValidationError("nonuniform or mismatched response timestamps; explicit sampling required")
     return s
+
+def export_exchange_record(value,path,record_type,run_id="external"):
+    """Versioned array manifest exchange for finite scientific records."""
+    supported={"uniform_series","spectrum","time_frequency","sweep","experiment"}
+    if record_type not in supported: raise ValidationError("unsupported exchange record type")
+    arrays,meta=arrays_for(value)
+    kinds={"uniform_series":"signal","spectrum":"spectrum","time_frequency":"time_frequency","sweep":"metrics","experiment":"metrics"}
+    if meta["kind"]!=kinds[record_type]: raise ValidationError("record type/value mismatch")
+    path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
+    if path.exists(): raise FileExistsError(path)
+    tmp=Path(tempfile.mkdtemp(prefix=".exchange-",dir=path.parent))
+    try:
+        (tmp/"arrays").mkdir(); records=[]
+        for k,a in sorted(arrays.items()):
+            if not k.replace("_","").isalnum(): raise ValidationError("invalid array ID")
+            a=np.asarray(a)
+            if a.dtype.kind not in "biufc" or a.ndim>4 or a.nbytes>MAX_BYTES: raise ValidationError("invalid exchange array")
+            f=tmp/"arrays"/(k+".npy"); np.save(f,a,allow_pickle=False)
+            records.append({"id":k,"path":"arrays/"+k+".npy","shape":list(a.shape),"dtype":a.dtype.str,"size":f.stat().st_size,"sha256":sha(f)})
+        manifest={"schema":"aether.exchange/1.0","producer":{"name":"AetherSignal","version":"1.0.0rc1"},"record_type":record_type,"source_run_id":run_id,"metadata":meta,"arrays":records}
+        (tmp/"exchange.json").write_bytes(canonical(manifest))
+        os.rename(tmp,path)
+    finally:
+        if tmp.exists(): shutil.rmtree(tmp)
+    return path
+
+def import_exchange_record(path):
+    path=Path(path); f=path/"exchange.json"
+    if f.is_symlink() or f.stat().st_size>64*2**20: raise ValidationError("unsafe exchange manifest")
+    m=strict_json(f.read_bytes())
+    kinds={"uniform_series":"signal","spectrum":"spectrum","time_frequency":"time_frequency","sweep":"metrics","experiment":"metrics"}
+    if m.get("schema")!="aether.exchange/1.0" or m.get("record_type") not in kinds or m["metadata"]["kind"]!=kinds[m["record_type"]]: raise ValidationError("unsupported exchange record")
+    arrays={}; total=0
+    for a in m["arrays"]:
+        id=a["id"]
+        if not isinstance(id,str) or not id.replace("_","").isalnum() or id in arrays or a["path"]!="arrays/"+id+".npy": raise ValidationError("unsafe array ID/path")
+        f=path/a["path"]
+        if f.is_symlink() or f.parent.is_symlink() or f.stat().st_size!=a["size"] or sha(f)!=a["sha256"]: raise ValidationError("array integrity mismatch")
+        total+=a["size"]
+        if total>MAX_BYTES: raise ResourceLimit("exchange budget")
+        x=bounded_npy(f.read_bytes())
+        if list(x.shape)!=a["shape"] or x.dtype.str!=a["dtype"]: raise ValidationError("array metadata mismatch")
+        arrays[id]=x
+    return _restore_value(arrays,m["metadata"])

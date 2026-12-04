@@ -17,7 +17,7 @@ def tone(clock, n, frequency_hz, amplitude=1., phase_rad=0., unit="1", mode="rea
     if mode not in ("real","complex","sine") or not np.all(np.isfinite([frequency_hz,amplitude,phase_rad])):
         raise ValidationError("invalid tone parameters")
     if abs(frequency_hz)>fs/2 and not allow_alias: raise ValidationError("above Nyquist; explicit alias mode required")
-    theta=2*np.pi*(fold(frequency_hz,fs)/fs)*np.arange(n)+phase_rad
+    theta=2*np.pi*((fold(frequency_hz,fs) if abs(frequency_hz)>fs/2 else frequency_hz)/fs)*np.arange(n)+phase_rad
     a = np.exp(1j*theta) if mode=="complex" else np.sin(theta) if mode=="sine" else np.cos(theta)
     return Signal(amplitude*a,clock,(unit,))
 
