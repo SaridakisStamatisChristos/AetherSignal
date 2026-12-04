@@ -49,7 +49,7 @@ class Studio(W.QMainWindow):
         self.resize(1440,900); self.setMinimumSize(900,620)
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="asig")
         self.bridge=Bridge(self); self.bridge.completed.connect(self.finished); self.bridge.progress.connect(self.progress); self.bridge.auxiliary.connect(self.auxiliary_finished)
-        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.copy_buffer=None
+        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
         self.examples=catalog(); self.project=project or self.examples["fourier"]
         self.toolbar=self.addToolBar("Project and run"); self.toolbar.setMovable(False)
         for text,shortcut,fn in [("New","Ctrl+N",self.new),("Open","Ctrl+O",self.open),("Import","Ctrl+I",self.import_samples),("Save","Ctrl+S",self.save),("Undo","Ctrl+Z",self.undo),("Redo","Ctrl+Y",self.redo),("Run","F5",self.run),("Cancel","Esc",self.cancel),("Export","Ctrl+E",self.export),("Movie","Ctrl+M",self.movie),("Theme","Ctrl+T",self.theme)]:
@@ -133,6 +133,10 @@ class Studio(W.QMainWindow):
         self.setStyleSheet("QMainWindow,QWidget {background:#162235;color:#e5edf8} QPlainTextEdit,QListWidget,QComboBox {background:#0d1725;color:#e5edf8} QPushButton,QToolButton {padding:5px;} QDockWidget::title {background:#23364d;padding:5px;}")
         self.positions=dict(self.project.document.get("views",{}).get("positions",{}))
         self.refresh(); self.theme_plots()
+        if self.settings.value("theme","dark")=="light": self.theme()
+        state=self.settings.value("dock_state")
+        if isinstance(state,QtCore.QByteArray): self.restoreState(state)
+        for entry in self.settings.value("run_history",[],type=list): self.log.addItem(str(entry))
         self.statusBar().showMessage("CPU • offline • exact rational sample clocks")
     def dock(self,title,widget,area):
         d=W.QDockWidget(title,self); d.setObjectName(title); d.setWidget(widget); self.addDockWidget(area,d); return d
@@ -363,7 +367,7 @@ class Studio(W.QMainWindow):
         if token!=self.token: return
         self.active_kind=None
         if error: self.error(error); return
-        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.update_extra_instruments(); self.tabs.setCurrentWidget(self.plot_scroll)
+        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.settings.setValue("run_history",[self.log.item(i).text() for i in range(max(0,self.log.count()-50),self.log.count())]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.update_extra_instruments(); self.tabs.setCurrentWidget(self.plot_scroll)
     def redisplay(self,*args):
         if self.run_result is not None: self.render(); self.draw_comparison()
     def link_cursor(self,plot,position):
@@ -607,7 +611,7 @@ class Studio(W.QMainWindow):
             run=self.run_result
             self.start_auxiliary("Export",lambda cancel:str(run.export(path,("npz","csv","svg","png"),cancel=cancel)))
     def theme(self):
-        self.dark=not self.dark; self.setStyleSheet("QWidget {background:#162235;color:#e5edf8}" if self.dark else "")
+        self.dark=not self.dark; self.settings.setValue("theme","dark" if self.dark else "light"); self.setStyleSheet("QWidget {background:#162235;color:#e5edf8}" if self.dark else "")
         self.theme_plots()
     def closeEvent(self,event):
         self.edit_timer.stop(); self.phasor_timer.stop()
@@ -617,7 +621,7 @@ class Studio(W.QMainWindow):
             if self.pending is not None: self.pending.cancel()
         if self.pending is not None and not self.pending.done():
             event.ignore(); QtCore.QTimer.singleShot(50,self.close); return
-        self.executor.shutdown(wait=True,cancel_futures=True); event.accept()
+        self.settings.setValue("dock_state",self.saveState()); self.executor.shutdown(wait=True,cancel_futures=True); event.accept()
 
 def launch(project=None):
     app=W.QApplication.instance() or W.QApplication([])

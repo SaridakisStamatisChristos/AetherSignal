@@ -10,6 +10,8 @@ def doctor():
 def parser():
     p=argparse.ArgumentParser(prog="aethersignal"); s=p.add_subparsers(dest="cmd",required=True)
     q=s.add_parser("doctor"); q.add_argument("--json",action="store_true")
+    q=s.add_parser("migrate"); q.add_argument("project"); q.add_argument("--out",required=True)
+    q=s.add_parser("schema"); q.add_argument("kind")
     q=s.add_parser("studio"); q.add_argument("project",nargs="?")
     q=s.add_parser("examples"); z=q.add_subparsers(dest="action",required=True); z.add_parser("list"); o=z.add_parser("open"); o.add_argument("id"); o.add_argument("--out",required=True); o.add_argument("--overwrite",action="store_true")
     for name in ("validate","run","sweep"):
@@ -18,7 +20,7 @@ def parser():
         if name=="run": q.add_argument("--seed",type=int)
         if name=="sweep": q.add_argument("--param",required=True); q.add_argument("--values",required=True)
     q=s.add_parser("inspect"); q.add_argument("run"); q.add_argument("--json",action="store_true")
-    q=s.add_parser("export"); q.add_argument("run"); q.add_argument("--format",required=True); q.add_argument("--out",required=True)
+    q=s.add_parser("export"); q.add_argument("run"); q.add_argument("--format",required=True); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true")
     q=s.add_parser("render"); q.add_argument("run"); q.add_argument("--scene",default="chirp"); q.add_argument("--duration",type=float,default=5); q.add_argument("--fps",type=int,default=30); q.add_argument("--size",default="1920x1080"); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true")
     q=s.add_parser("import"); q.add_argument("input"); q.add_argument("--format",choices=["wav","csv","npz","npy"],required=True); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true"); q.add_argument("--fs"); q.add_argument("--unit",default="1"); q.add_argument("--pcm-counts",action="store_true")
     q=s.add_parser("verify"); q.add_argument("--suite",choices=["smoke","science","full"],default="smoke"); q.add_argument("--out",required=True)
@@ -27,6 +29,11 @@ def main(argv=None):
     a=parser().parse_args(argv)
     try:
         if a.cmd=="doctor": result=doctor()
+        elif a.cmd=="migrate":
+            p=Project.migrate_file(a.project,a.out); result={"project":a.out,"hash":p.hash}
+        elif a.cmd=="schema":
+            from .contracts import node_schema
+            result=node_schema(a.kind)
         elif a.cmd=="studio":
             from .studio import launch
             return launch(a.project)
@@ -47,7 +54,10 @@ def main(argv=None):
             Project.from_signal(s,Path(a.input).stem).save(a.out,a.overwrite); result={"project":a.out,"samples":s.n}
         elif a.cmd in ("validate","run","sweep"):
             p=Project.load(a.project)
-            if a.cmd=="validate": Engine().validate(p); result={"valid":True,"hash":p.hash}
+            if a.cmd=="validate":
+                diagnostics=Engine().diagnostics(p)
+                if diagnostics: print(json.dumps({"valid":False,"diagnostics":diagnostics})); return 2
+                result={"valid":True,"hash":p.hash}
             elif a.cmd=="run":
                 if a.seed is not None:
                     d=p.document; d["root_seed"]=a.seed; p=p.edited(d)
@@ -75,7 +85,7 @@ def main(argv=None):
             if a.cmd=="inspect": result=inspect_run(a.run)
             else:
                 run=restore_run(a.run)
-                if a.cmd=="export": run.export(a.out,tuple(a.format.split(","))); result={"out":a.out}
+                if a.cmd=="export": run.export(a.out,tuple(a.format.split(",")),overwrite=a.overwrite); result={"out":a.out}
                 else: result=render_movie(run,a.out,a.duration,a.fps,tuple(map(int,a.size.split("x"))),a.scene,a.overwrite)
         elif a.cmd=="verify":
             import subprocess

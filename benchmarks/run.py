@@ -39,7 +39,11 @@ def main():
             start=time.perf_counter(); result=fn(); times.append(time.perf_counter()-start)
         median=statistics.median(times)
         data[name]={"seconds":times,"min_s":min(times),"median_s":median,"p95_s":float(np.percentile(times,95)),"max_s":max(times),"samples":signal.n,"samples_per_s":signal.n/median,"input_sha256":signal.digest(),"target_s":target if a.suite=="core" else None,"target_met":median<=target if a.suite=="core" else None}
-    report={"suite":a.suite,"platform":platform.platform(),"cpu":platform.processor(),"logical_cpus":os.cpu_count(),"numpy":np.__version__,"scipy":scipy.__version__,"workers":a.workers,"warmups":a.warmups,"repetitions":a.repetitions,"workloads":data,"peak_rss":"unmeasured; separate reference-machine qualification required"}
+    try:
+        import resource
+        peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if platform.system()=="Darwin" else 1024)
+    except ImportError: peak_rss_bytes=None
+    report={"suite":a.suite,"platform":platform.platform(),"cpu":platform.processor(),"logical_cpus":os.cpu_count(),"numpy":np.__version__,"scipy":scipy.__version__,"workers":a.workers,"warmups":a.warmups,"repetitions":a.repetitions,"workloads":data,"peak_rss_bytes":peak_rss_bytes,"memory_scope":"process high-water mark including inputs; unavailable on Windows"}
     result=json.dumps(report,indent=2)
     if a.out: a.out.parent.mkdir(parents=True,exist_ok=True); a.out.write_text(result,encoding="utf-8")
     print(result)

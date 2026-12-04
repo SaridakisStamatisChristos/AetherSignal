@@ -64,6 +64,28 @@ run.export("outputs/chirp", ("npz", "csv", "svg", "png"))
 
 Samples occur at t0+n/fs with rational clocks. FFT is unnormalized forward; one-sided real amplitude and PSD double interior bins only. Welch averages linear densities. FIR cutoff is half amplitude; Butterworth cutoff is half power. SOS stability checks internal poles. Forward/backward filtering and centered polyphase resampling are offline noncausal operations. STFT coefficients retain phase and exact frame coordinates. FM discriminator yields N−1 interval-start samples. BPSK/QPSK are ideal simulated symbols, not physical RF protocols.
 
+## Instrument workspace
+
+| Laboratory | Instruments |
+|---|---|
+| Sampling and Fourier | Oscilloscope, analytic alias reference, calibrated spectra, phase and cursor delta |
+| Filter design | FIR/SOS, impulse and step, response, pole/zero plane and comparison |
+| Modulation | AM/FM, constellation, complex phasor playback and parameter sweeps |
+| Time-frequency | STFT, inverse, density colorbar and interior frequency ridge |
+
+```mermaid
+flowchart TD
+    A[Sources and imports] --> B[Typed graph]
+    B --> C[Immutable numerical result]
+    C --> D[Waveform / spectrum / STFT]
+    C --> E[Filter and symbol instruments]
+    C --> F[NPZ / CSV / NPY / WAV]
+    C --> G[SVG / PNG / MP4]
+    C --> H[Versioned exchange]
+```
+
+See the [workstation guide](docs/USER-GUIDE.md) for recovery, scientific conventions and interoperability. Actual Qt screenshots and the 150-frame film are collected in the [CI evidence artifacts](https://github.com/SaridakisStamatisChristos/AetherSignal/actions). Screenshots must still receive human visual review.
+
 ## Current limitations
 
 This candidate does not yet satisfy every numbered A–F gate. Remaining acceptance includes complete graph metadata and resource inference, additional instrument and experiment UX, generic exchange variants, version-specific license review, visual inspection, offline clean-install qualification and full benchmark evidence. G–L remain reserved. No readiness or performance claim is implied.

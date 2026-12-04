@@ -195,6 +195,8 @@ def _figure(run):
         elif isinstance(v,TimeFrequency):
             p=v.power[0]; im=ax.pcolormesh(v.time_s,v.frequency_hz,10*np.log10(np.maximum(p,1e-16)),shading="nearest",cmap="viridis",vmin=-100,vmax=0)
             ax.set(xlabel="Time (s)",ylabel="Frequency (Hz)"); fig.colorbar(im,ax=ax,label="PSD (dB re 1 unit²/Hz; floor −160)")
+            from .core.timefreq import ridge
+            r=ridge(v); ax.plot(r["time_s"],r["frequency_hz"],color="#ffcc66",lw=1,label="Interior ridge")
         elif "received" in v:
             a=v["received"]; ax.scatter(a.real,a.imag,s=5,alpha=.4); ax.set(xlabel="I",ylabel="Q",aspect="equal")
         else:
@@ -327,7 +329,7 @@ def restore_run(path):
     manifest={k:v for k,v in m.items() if k not in ("outputs","files")}
     return RunResult(m["run_id"],MappingProxyType(outputs),freeze(manifest),p)
 
-def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",overwrite=False,cancel=None):
+def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",overwrite=False,cancel=None,progress=None):
     ffmpeg=shutil.which("ffmpeg"); ffprobe=shutil.which("ffprobe")
     if not ffmpeg or not ffprobe: raise CapabilityUnavailable("local FFmpeg and ffprobe required")
     from .presentation import SceneSpec
@@ -349,6 +351,7 @@ def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",over
     a=float(timeline.start); cursors=[ax.axvline(a,color="#f97316",lw=2) for ax in axes]
     count=timeline.frame_count
     annotation=fig.text(.01,.008,"",fontsize=9,color="#334155")
+    markers=[ax.plot([],[],marker="o",color="#f97316",linestyle="none",markersize=5)[0] for ax in axes]
     states=[]
     fd,tmp=tempfile.mkstemp(suffix=".mp4",dir=path.parent); os.close(fd)
     log=tempfile.TemporaryFile()
@@ -359,6 +362,10 @@ def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",over
             if cancel and cancel(): raise Cancelled("movie cancelled")
             state=timeline.frame(run,i); t=state["cursor_time_s"]
             for line in cursors: line.set_xdata([t,t])
+            for ax,marker in zip(axes,markers):
+                item=state["signals"].get(ax.get_title(loc="left"))
+                if item: marker.set_data([item["time_s"]],[item["real"][0]])
+                else: marker.set_data([],[])
             note=f"Physical cursor {t:.6f} s | video {state['video_time_s']:.3f} s"
             if state["stft"]:
                 frame=next(iter(state["stft"].values())); note+=f" | STFT bin peak {frame['ridge_hz']:.3f} Hz"+("" if frame["interior"] else " (padded)")
@@ -367,6 +374,7 @@ def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",over
             if i in (0,count//2,count-1):
                 states.append({**state,"rgba_sha256":hashlib.sha256(fig.canvas.buffer_rgba()).hexdigest()})
             proc.stdin.write(fig.canvas.buffer_rgba())
+            if progress: progress(i+1,count)
         proc.stdin.close()
         if proc.wait()!=0:
             log.seek(0); raise RuntimeError(log.read().decode(errors="replace"))
