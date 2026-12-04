@@ -1,0 +1,77 @@
+"""Headless command line; Qt is imported only by studio."""
+import argparse, importlib.util, json, shutil, sys
+from pathlib import Path
+from . import __version__, Project, Engine
+from .core.types import ValidationError, NumericalError, ResourceLimit, CapabilityUnavailable, Cancelled
+from .experiments import catalog, sweep
+from .project import canonical
+def doctor():
+    return {"version":__version__,"python":sys.version.split()[0],"backend":"cpu","numpy":importlib.util.find_spec("numpy") is not None,"scipy":importlib.util.find_spec("scipy") is not None,"studio":all(importlib.util.find_spec(x) is not None for x in ("PySide6","pyqtgraph")),"export":importlib.util.find_spec("matplotlib") is not None,"ffmpeg":shutil.which("ffmpeg"),"ffprobe":shutil.which("ffprobe")}
+def parser():
+    p=argparse.ArgumentParser(prog="aethersignal"); s=p.add_subparsers(dest="cmd",required=True)
+    q=s.add_parser("doctor"); q.add_argument("--json",action="store_true")
+    q=s.add_parser("studio"); q.add_argument("project",nargs="?")
+    q=s.add_parser("examples"); z=q.add_subparsers(dest="action",required=True); z.add_parser("list"); o=z.add_parser("open"); o.add_argument("id"); o.add_argument("--out",required=True); o.add_argument("--overwrite",action="store_true")
+    for name in ("validate","run","sweep"):
+        q=s.add_parser(name); q.add_argument("project"); q.add_argument("--json",action="store_true")
+        if name!="validate": q.add_argument("--out",required=True)
+        if name=="run": q.add_argument("--seed",type=int)
+        if name=="sweep": q.add_argument("--param",required=True); q.add_argument("--values",required=True)
+    q=s.add_parser("inspect"); q.add_argument("run"); q.add_argument("--json",action="store_true")
+    q=s.add_parser("export"); q.add_argument("run"); q.add_argument("--format",required=True); q.add_argument("--out",required=True)
+    q=s.add_parser("render"); q.add_argument("run"); q.add_argument("--scene",default="chirp"); q.add_argument("--duration",type=float,default=5); q.add_argument("--fps",type=int,default=30); q.add_argument("--size",default="1920x1080"); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true")
+    q=s.add_parser("verify"); q.add_argument("--suite",choices=["smoke","science","full"],default="smoke"); q.add_argument("--out",required=True)
+    return p
+def main(argv=None):
+    a=parser().parse_args(argv)
+    try:
+        if a.cmd=="doctor": result=doctor()
+        elif a.cmd=="studio":
+            from .studio import launch
+            return launch(a.project)
+        elif a.cmd=="examples":
+            c=catalog()
+            if a.action=="list": result={k:v.document["title"] for k,v in c.items()}
+            else:
+                if a.id not in c: raise ValidationError("unknown example")
+                c[a.id].save(a.out,a.overwrite); result={"project":a.out}
+        elif a.cmd in ("validate","run","sweep"):
+            p=Project.load(a.project)
+            if a.cmd=="validate": Engine().validate(p); result={"valid":True,"hash":p.hash}
+            elif a.cmd=="run":
+                if a.seed is not None:
+                    d=p.document; d["root_seed"]=a.seed; p=Project.from_dict(d)
+                run=Engine().run(p); run.export(a.out); result={"run_id":run.run_id,"out":a.out}
+            else:
+                vals=[json.loads(x) for x in a.values.split(",")]; runs=sweep(p,a.param,vals)
+                out=Path(a.out); out.mkdir(parents=True,exist_ok=False); rows=[]
+                for i,(v,run,error) in enumerate(runs):
+                    if run: run.export(out/f"point-{i:04d}")
+                    rows.append({"value":v,"run_id":run.run_id if run else None,"error":error})
+                result={"status":"partial" if any(r["error"] for r in rows) else "complete","rows":rows}
+                (out/"sweep.json").write_bytes(canonical(result))
+        elif a.cmd in ("inspect","export","render"):
+            from .export import inspect_run,restore_run,render_movie
+            if a.cmd=="inspect": result=inspect_run(a.run)
+            else:
+                run=restore_run(a.run)
+                if a.cmd=="export": run.export(a.out,tuple(a.format.split(","))); result={"out":a.out}
+                else: result=render_movie(run,a.out,a.duration,a.fps,tuple(map(int,a.size.split("x"))),a.scene,a.overwrite)
+        elif a.cmd=="verify":
+            import subprocess
+            if importlib.util.find_spec("pytest") is None: raise CapabilityUnavailable("install dev extra for verification")
+            args=[sys.executable,"-m","pytest","-q"]
+            if a.suite=="smoke": args+=["-k","smoke"]
+            elif a.suite=="science": args+=["-k","not studio and not movie"]
+            proc=subprocess.run(args,capture_output=True,text=True)
+            result={"suite":a.suite,"returncode":proc.returncode,"stdout":proc.stdout,"stderr":proc.stderr}
+            from .project import atomic_write
+            atomic_write(a.out,canonical(result)); print(json.dumps(result)); return 0 if proc.returncode==0 else 6
+        print(json.dumps(result,ensure_ascii=False,allow_nan=False)); return 0
+    except (ResourceLimit,Cancelled) as e: code=5
+    except NumericalError as e: code=3
+    except (OSError,ImportError,CapabilityUnavailable) as e: code=4
+    except (ValidationError,ValueError,KeyError,TypeError) as e: code=2
+    except RuntimeError as e: code=3
+    # Exception variable is cleared at the end of each except suite.
+    print(json.dumps({"error":"operation failed","code":code}),file=sys.stderr); return code
