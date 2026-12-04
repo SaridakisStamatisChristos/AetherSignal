@@ -8,7 +8,7 @@
 
 *Build signal graphs · inspect calibrated spectra · design filters · reproduce scientific experiments*
 
-[![CI](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/workflows/ci.yml/badge.svg?branch=feature%2Faether-signal-v1)](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/workflows/ci.yml)
+[![CI](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-1.0.0rc1-287d93)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB)
 ![Compute](https://img.shields.io/badge/compute-CPU%20%2F%20offline-147D82)
@@ -18,7 +18,7 @@
 
 </div>
 
-> Banner: analytic illustrations, not screenshots. Current status: v1.0.0rc1 implementation candidate. Automated matrix passed at [c35f8f4](https://github.com/SaridakisStamatisChristos/AetherSignal/commit/c35f8f48360c22086503f4ba9b6b97200640c21d); documentation/license update requires its own CI. Not a certified instrument or a claim that every original A–F gate has closed.
+> Banner: analytic illustrations, not screenshots. Current status: v1.0.0rc1 implementation candidate. Automated matrix passed at [c35f8f4](https://github.com/SaridakisStamatisChristos/AetherSignal/commit/c35f8f48360c22086503f4ba9b6b97200640c21d); the documentation/license revision also passed all four jobs before merge ([CI](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/runs/47359448165)). Not a certified instrument or a claim that every original A–F gate has closed.
 
 ## Overview
 
@@ -58,7 +58,7 @@ The computational core has no Qt dependency. Typed graphs are validated before e
 
 ## Quick start
 
-Clone the repository (use `feature/aether-signal-v1` while the candidate PR is open). Python 3.11 or 3.12. FFmpeg and ffprobe on PATH for MP4. Installation downloads dependencies unless a prepared wheelhouse is supplied.
+Clone the repository (default `main` branch). Python 3.11 or 3.12. FFmpeg and ffprobe on PATH for MP4. Installation downloads dependencies unless a prepared wheelhouse is supplied.
 
 Ubuntu:
 ```bash
