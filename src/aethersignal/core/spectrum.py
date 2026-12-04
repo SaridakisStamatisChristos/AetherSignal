@@ -90,3 +90,11 @@ def decibels(result,reference=1.,floor=-160.):
     if not np.isfinite(reference) or reference<=0 or not np.isfinite(floor): raise ValidationError("invalid dB reference")
     with np.errstate(divide="ignore"): v=(10 if result.scale in ("density","power") else 20)*np.log10(result.values/reference)
     return np.maximum(v,floor)
+
+def spectral_metrics(result):
+    f=result.frequency_hz
+    rows=[]
+    for row in result.values:
+        i=int(np.argmax(row)); valid=bool(row[i]>0)
+        rows.append({"peak_hz":float(f[i]) if valid else None,"peak_value":float(row[i]) if valid else None,"integrated_power":float(row.sum()*result.metadata["bin_hz"]) if result.scale=="density" else float(row.sum()) if result.scale=="power" else None,"valid":valid})
+    return rows

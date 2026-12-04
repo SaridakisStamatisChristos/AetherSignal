@@ -19,7 +19,7 @@ def tone(clock, n, frequency_hz, amplitude=1., phase_rad=0., unit="1", mode="rea
     if abs(frequency_hz)>fs/2 and not allow_alias: raise ValidationError("above Nyquist; explicit alias mode required")
     theta=2*np.pi*((fold(frequency_hz,fs) if abs(frequency_hz)>fs/2 else frequency_hz)/fs)*np.arange(n)+phase_rad
     a = np.exp(1j*theta) if mode=="complex" else np.sin(theta) if mode=="sine" else np.cos(theta)
-    return Signal(amplitude*a,clock,(unit,))
+    return Signal(amplitude*a,clock,(unit,),metadata={"generator":"tone","frequency_hz":float(frequency_hz),"folded_hz":float(fold(frequency_hz,fs)),"allow_alias":bool(allow_alias),"peak_amplitude":float(amplitude),"phase_rad":float(phase_rad),"mode":mode})
 
 def waveform(clock,n,frequency_hz,kind="square",amplitude=1.,phase_rad=0.,unit="1",bandlimited=False,harmonics=101,allow_alias=False):
     admit(1,n,arrays=4)
@@ -38,7 +38,7 @@ def waveform(clock,n,frequency_hz,kind="square",amplitude=1.,phase_rad=0.,unit="
             if kind=="square" and k%2: a+=4/np.pi*np.sin(k*theta)/k
             elif kind=="triangle" and k%2: a-=8/np.pi**2*np.cos(k*theta)/k**2
             elif kind=="saw": a-=2/np.pi*np.sin(k*theta)/k
-    return Signal(amplitude*a,clock,(unit,))
+    return Signal(amplitude*a,clock,(unit,),metadata={"generator":kind,"frequency_hz":float(frequency_hz),"mode":"bandlimited" if bandlimited else "sampled_analytic","harmonics":harmonics,"allow_alias":bool(allow_alias)})
 
 def constant(clock,n,amplitude=1.,unit="1"):
     admit(1,n); return Signal(np.full(n,amplitude),clock,(unit,))
@@ -65,4 +65,11 @@ def noise(clock,n,seed=0,node_id="noise",sigma=1.,mean=0.,distribution="normal",
     def component(scale):
         return rng.normal(0,scale,n) if distribution=="normal" else rng.uniform(-np.sqrt(3)*scale,np.sqrt(3)*scale,n)
     a=component(sigma) if mode=="real" else (component(sigma/np.sqrt(2))+1j*component(sigma/np.sqrt(2)))
-    return Signal(a+mean,clock,(unit,))
+    return Signal(a+mean,clock,(unit,),metadata={"generator":"noise","seed":seed,"node_id":node_id,"distribution":distribution,"mode":mode,"sigma":float(sigma),"mean":float(mean)})
+
+def pulse(clock,n,index=0,width=1,amplitude=1.,unit="1"):
+    admit(1,n)
+    if type(index) is not int or type(width) is not int or index<0 or width<1 or index+width>n:
+        raise ValidationError("pulse must fit within sample record")
+    a=np.zeros(n); a[index:index+width]=amplitude
+    return Signal(a,clock,(unit,),metadata={"generator":"pulse","index":index,"width":width})

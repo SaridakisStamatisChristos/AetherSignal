@@ -1,16 +1,18 @@
 """Linear convolution and signed correlation."""
 import numpy as np
 from scipy import signal as sp
-from .types import aligned, admit, ValidationError
+from .types import aligned, admit, ValidationError, unit_definition
 
 def convolution(x,h,mode="full"):
     aligned(x,h,False)
+    for u in (*x.units,*h.units): unit_definition(u)
     if mode not in ("full","same","valid"): raise ValidationError("invalid convolution mode")
     admit(x.data.shape[0],x.n+h.n-1,arrays=3)
     return np.stack([sp.convolve(a,b,mode=mode) for a,b in zip(x.data,h.data)])
 
 def correlation(x,y,normalization="raw"):
     aligned(x,y,False)
+    for u in (*x.units,*y.units): unit_definition(u)
     admit(x.data.shape[0],x.n+y.n-1,arrays=3)
     lags=sp.correlation_lags(x.n,y.n)
     r=np.stack([sp.correlate(a,b) for a,b in zip(x.data,y.data)])
@@ -27,3 +29,15 @@ def metrics(s):
     a=s.data; rms=np.sqrt(np.mean(abs(a)**2,axis=-1)); peak=np.max(abs(a),axis=-1)
     return {"rms":rms,"peak":peak,"mean":np.mean(a,axis=-1),"variance":np.var(a,axis=-1),
             "energy":np.sum(abs(a)**2,axis=-1),"crest":np.ma.array(peak/np.where(rms>0,rms,1),mask=rms==0)}
+
+def estimate_delay(x,y,normalization="raw"):
+    lags,values=correlation(x,y,normalization)
+    results=[]
+    for row in values:
+        a=np.ma.asarray(abs(row))
+        if a.count()==0 or a.max()==0:
+            results.append({"valid":False,"lag_samples":None,"lag_seconds":None,"ambiguous":False}); continue
+        indices=np.flatnonzero(np.isclose(a.filled(-1),a.max(),rtol=1e-12,atol=0))
+        k=int(lags[indices[0]])
+        results.append({"valid":True,"lag_samples":k,"lag_seconds":k/float(x.clock.rate),"ambiguous":len(indices)>1})
+    return results

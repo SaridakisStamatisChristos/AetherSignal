@@ -45,7 +45,7 @@ def validate_document(d):
     if not isinstance(assets,list) or len(assets)>256: raise ValidationError("invalid asset list")
     seen=set()
     for a in assets:
-        if not isinstance(a,dict) or set(a)!={"id","path","sha256","shape","dtype","clock","channels","units"}: raise ValidationError("invalid asset manifest")
+        if not isinstance(a,dict) or not {"id","path","sha256","shape","dtype","clock","channels","units"}<=set(a) or set(a)-{"id","path","sha256","shape","dtype","clock","channels","units","metadata"}: raise ValidationError("invalid asset manifest")
         if not isinstance(a["id"],str) or not ID.fullmatch(a["id"]) or a["id"].casefold() in seen or a["path"]!="arrays/"+a["id"]+".npy": raise ValidationError("unsafe/duplicate asset")
         seen.add(a["id"].casefold())
         if not isinstance(a["sha256"],str) or not re.fullmatch("[0-9a-f]{64}",a["sha256"]): raise ValidationError("invalid checksum")
@@ -87,7 +87,7 @@ def _asset_value(a,raw):
     x=bounded_npy(raw)
     if list(x.shape)!=a["shape"] or x.dtype.str!=a["dtype"]: raise ValidationError("asset shape/dtype mismatch")
     c=a["clock"]
-    return Signal(x,Clock(c["num"],c["den"],rational(c["t0"])),tuple(a["units"]),tuple(a["channels"]))
+    return Signal(x,Clock(c["num"],c["den"],rational(c["t0"])),tuple(a["units"]),tuple(a["channels"]),a.get("metadata",{}))
 
 @dataclass(frozen=True)
 class Project:
@@ -105,7 +105,7 @@ class Project:
     @classmethod
     def from_signal(cls,s,title="Imported signal"):
         buf=io.BytesIO(); np.save(buf,s.data,allow_pickle=False); raw=buf.getvalue()
-        a={"id":"input","path":"arrays/input.npy","sha256":hashlib.sha256(raw).hexdigest(),"shape":list(s.data.shape),"dtype":s.data.dtype.str,"clock":s.clock.as_dict(),"channels":list(s.channels),"units":list(s.units)}
+        a={"id":"input","path":"arrays/input.npy","sha256":hashlib.sha256(raw).hexdigest(),"shape":list(s.data.shape),"dtype":s.data.dtype.str,"clock":s.clock.as_dict(),"channels":list(s.channels),"units":list(s.units),"metadata":s.metadata}
         d={"schema":"aethersignal.project/1.0","project_id":"imported","title":title,"root_seed":0,"nodes":[{"id":"source","kind":"samples","params":{"asset":"input"}}],"edges":[],"outputs":["source.out"],"assets":[a],"views":{},"extensions":{}}
         return cls.from_dict(d,{"input":raw})
     def edited(self,d): return self.from_dict(d,dict(self._assets))

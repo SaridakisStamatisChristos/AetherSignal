@@ -30,6 +30,10 @@ class FilterSpec:
     def poles(self):
         return np.concatenate([np.roots(row[3:]) for row in self.coefficients]) if self.kind=="sos" else np.zeros(max(0,len(self.coefficients)-1))
     @property
+    def max_pole_radius(self):
+        poles=self.poles
+        return float(np.max(np.abs(poles))) if poles.size else 0.
+    @property
     def zeros(self):
         return np.concatenate([np.roots(row[:3]) for row in self.coefficients]) if self.kind=="sos" else np.roots(self.coefficients) if len(self.coefficients)<=512 else None
     @property
@@ -68,20 +72,28 @@ def response(f,frequency_hz=None,mode="causal"):
     if len(h)>1 and np.all(np.diff(hz)>0):
         delay=-np.gradient(phase,hz)*float(f.fs)/(2*np.pi)
         valid=valid & np.roll(valid,1) & np.roll(valid,-1)
-    return {"frequency_hz":hz,"response":h,"phase":np.ma.array(phase,mask=~valid),"group_delay_samples":np.ma.array(delay,mask=~valid|~np.isfinite(delay)),"poles":f.poles,"zeros":f.zeros,"mode":mode}
+    return {"frequency_hz":hz,"response":h,"phase":np.ma.array(phase,mask=~valid),"group_delay_samples":np.ma.array(delay,mask=~valid|~np.isfinite(delay)),"poles":f.poles,"zeros":f.zeros,"mode":mode,"max_pole_radius":f.max_pole_radius}
 
-def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None):
+def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None,state=None):
     if s.clock.rate!=f.fs: raise ClockMismatch("filter rate differs from signal")
     admit(s.data.shape[0],s.n,arrays=4)
     a=np.array(f.coefficients,copy=True)
+    if initial!="explicit" and state is not None: raise ValidationError("state requires explicit initialization")
     if mode=="zero_phase":
         if padlen is not None and (type(padlen) is not int or not 0<=padlen<s.n): raise ValidationError("invalid or too-long padding")
         if initial!="zero": raise ValidationError("offline padding determines initial state")
         try: y=sp.filtfilt(a,[1.],s.data,axis=-1,padtype=padtype,padlen=padlen) if f.kind=="fir" else sp.sosfiltfilt(a,s.data,axis=-1,padtype=padtype,padlen=padlen)
         except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
     elif mode=="causal":
-        if initial not in ("zero","steady"): raise ValidationError("invalid initial mode")
+        if initial not in ("zero","steady","explicit"): raise ValidationError("invalid initial mode")
         if initial=="zero": y=sp.lfilter(a,[1.],s.data,axis=-1) if f.kind=="fir" else sp.sosfilt(a,s.data,axis=-1)
+        elif initial=="explicit":
+            z=np.asarray(state)
+            expected=(s.data.shape[0],len(a)-1) if f.kind=="fir" else (len(a),s.data.shape[0],2)
+            if z.shape!=expected or z.dtype.kind not in "iufc" or not np.all(np.isfinite(z)): raise ValidationError("initial state shape or values invalid")
+            z=z.astype(np.result_type(s.data.dtype,z.dtype),copy=True)
+            if f.kind=="fir": y,_=sp.lfilter(a,[1.],s.data,axis=-1,zi=z)
+            else: y,_=sp.sosfilt(a,s.data,axis=-1,zi=z)
         elif f.kind=="fir":
             if len(a)==1: y=a[0]*s.data
             else:
@@ -91,4 +103,13 @@ def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None):
             zi=sp.sosfilt_zi(a)[:,None,:]*s.data[None,:,:1]
             y,_=sp.sosfilt(a,s.data,axis=-1,zi=zi)
     else: raise ValidationError("invalid filtering mode")
-    return s.replace(y)
+    if f.kind=="fir": transient=len(a)-1; exact=True
+    else:
+        radius=f.max_pole_radius
+        transient=int(np.ceil(np.log(1e-6)/np.log(radius))) if 0<radius<1 else 0; exact=False
+    effective_pad=0
+    if mode=="zero_phase":
+        effective_pad=padlen if padlen is not None else (3*len(a) if f.kind=="fir" else 3*(2*len(a)+1-min(np.count_nonzero(a[:,2]==0),np.count_nonzero(a[:,5]==0))))
+        if padtype is None: effective_pad=0
+    info={"operation":"filter","realization":f.kind,"label":f.label,"mode":mode,"initial":initial,"padtype":padtype,"padlen":int(effective_pad),"transient_samples":min(s.n,transient),"transient_exact":exact,"max_pole_radius":f.max_pole_radius,"effective_magnitude":"abs(H)^2" if mode=="zero_phase" else "abs(H)"}
+    return s.replace(y,metadata={**s.metadata,"filter":info})

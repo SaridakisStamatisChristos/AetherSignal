@@ -28,9 +28,9 @@ def design(fn):
 REGISTRY={}
 def register(kind,ports,result,fn,signature,excluded=()):
     REGISTRY[kind]=(ports,result,fn,signature,set(excluded))
-for name,fn in [("tone",gen.tone),("constant",gen.constant),("waveform",gen.waveform),("impulse",gen.impulse),("chirp",gen.chirp),("noise",gen.noise)]:
+for name,fn in [("tone",gen.tone),("constant",gen.constant),("waveform",gen.waveform),("impulse",gen.impulse),("pulse",gen.pulse),("chirp",gen.chirp),("noise",gen.noise)]:
     register(name,{},"signal",source(fn),fn,("clock","seed","node_id"))
-for name,fn,typ in [("spectrum",spec.spectrum,"spectrum"),("welch",spec.welch,"spectrum"),("resample",resampling.resample,"signal"),("decimate_naive",resampling.decimate_naive,"signal"),("am",modulation.am,"signal"),("fm",modulation.fm,"signal"),("envelope",modulation.envelope,"signal"),("analytic",modulation.analytic,"signal"),("frequency",modulation.instantaneous_frequency,"signal"),("stft",timefreq.stft,"timefreq"),("metrics",correlation.metrics,"metrics")]:
+for name,fn,typ in [("spectrum",spec.spectrum,"spectrum"),("welch",spec.welch,"spectrum"),("resample",resampling.resample,"signal"),("decimate_naive",resampling.decimate_naive,"signal"),("am",modulation.am,"signal"),("fm",modulation.fm,"signal"),("envelope",modulation.envelope,"signal"),("analytic",modulation.analytic,"signal"),("frequency",modulation.instantaneous_frequency,"signal"),("frequency_measurement",modulation.frequency_measurement,"metrics"),("stft",timefreq.stft,"timefreq"),("metrics",correlation.metrics,"metrics")]:
     register(name,{"in":"signal"},typ,unary(fn),fn,("s",))
 register("istft",{"in":"timefreq"},"signal",unary(timefreq.istft),timefreq.istft,("result",))
 for name,fn in [("add",add),("multiply",multiply)]:
@@ -38,6 +38,8 @@ for name,fn in [("add",add),("multiply",multiply)]:
 for name,fn in [("fir",filters.design_fir),("iir",filters.design_iir),("notch",filters.notch)]:
     register(name,{},"filter",design(fn),fn)
 register("apply",{"in":"signal","filter":"filter"},"signal",binary(filters.apply,"in","filter"),filters.apply,("s","f"))
+register("coherent_demod",{"in":"signal","filter":"filter"},"signal",binary(modulation.coherent_demod,"in","filter"),modulation.coherent_demod,("s","lowpass"))
+register("calibrate",{"in":"signal"},"signal",unary(Signal.calibrated),Signal.calibrated,("self",))
 register("response",{"in":"filter"},"response",unary(filters.response),filters.response,("f",))
 register("correlation",{"x":"signal","y":"signal"},"correlation",binary(correlation.correlation),correlation.correlation,("x","y"))
 register("convolution",{"x":"signal","y":"signal"},"array",binary(correlation.convolution),correlation.convolution,("x","h"))
@@ -105,7 +107,7 @@ def compile_project(project):
                 for a,b in zip(x[2],y[2]): conversion(b,a)
             units=tuple(b if a=="1" else a if b=="1" else a+"*"+b for a,b in zip(x[2],y[2])) if kind=="multiply" else x[2]
             meta[k]=(x[0],x[1],units,x[3]) if kind in ("add","multiply") else None
-        elif kind=="apply":
+        elif kind in ("apply","coherent_demod"):
             x=ins["in"]
             if x[0].rate!=ins["filter"]: raise ClockMismatch("filter clock mismatch at "+k)
             meta[k]=x
@@ -116,6 +118,10 @@ def compile_project(project):
             meta[k]=(x[0].converted(up,down),n,x[2],x[3])
         elif kind=="frequency":
             x=ins["in"]; admit(x[3],x[1]-1); meta[k]=(x[0],x[1]-1,("Hz",)*x[3],x[3])
+        elif kind=="calibrate":
+            x=ins["in"]; u=tuple(p.get("units",("1",))); u=u*x[3] if len(u)==1 else u
+            if len(u)!=x[3]: raise ValidationError("calibration unit count")
+            meta[k]=(x[0],x[1],u,x[3])
         elif kind in ("stft","istft","delay","pass","am","fm","envelope","analytic"):
             meta[k]=ins["in"]
         else: meta[k]=None

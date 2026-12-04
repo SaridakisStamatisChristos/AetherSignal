@@ -19,8 +19,8 @@ def resample(s,up,down,window=("kaiser",5.),padtype="constant"):
         window=w
     if padtype not in ("constant","line","mean"): raise ValidationError("unsupported padding")
     y=sp.resample_poly(s.data,up,down,axis=-1,window=window,padtype=padtype)
-    return s.replace(y,clock=s.clock.converted(up,down))
+    return s.replace(y,clock=s.clock.converted(up,down),metadata={**s.metadata,"resampling":{"up":up,"down":down,"window":window.tolist() if isinstance(window,np.ndarray) else window,"padding":padtype,"mode":"offline_centered_polyphase","output_count":n}})
 
 def decimate_naive(s,down):
     if type(down) is not int or down<1: raise ValidationError("invalid factor")
-    return s.replace(s.data[:,::down],clock=s.clock.converted(1,down))
+    return s.replace(s.data[:,::down],clock=s.clock.converted(1,down),metadata={**s.metadata,"resampling":{"up":1,"down":down,"mode":"naive_alias_demo"}})

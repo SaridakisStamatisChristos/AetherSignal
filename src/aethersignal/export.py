@@ -16,7 +16,7 @@ def sha(path):
         for b in iter(lambda:f.read(2**20),b""): h.update(b)
     return h.hexdigest()
 def signal_meta(s):
-    return {"clock":s.clock.as_dict(),"units":list(s.units),"channels":list(s.channels),"dtype":s.data.dtype.str,"shape":list(s.data.shape)}
+    return {"clock":s.clock.as_dict(),"units":list(s.units),"channels":list(s.channels),"dtype":s.data.dtype.str,"shape":list(s.data.shape),"metadata":s.metadata}
 def _clock(meta):
     c=meta["clock"]; return Clock(c["num"],c["den"],rational(c["t0"]))
 def save_signal(s,path,overwrite=False):
@@ -46,7 +46,7 @@ def load_signal(path):
             meta=strict_json(meta_arr.tobytes())
         with z.open("data.npy") as f: a=bounded_npy(f.read())
     if list(a.shape)!=meta["shape"] or a.dtype.str!=meta["dtype"]: raise ValidationError("metadata mismatch")
-    return Signal(a,_clock(meta),tuple(meta["units"]),tuple(meta["channels"]))
+    return Signal(a,_clock(meta),tuple(meta["units"]),tuple(meta["channels"]),meta.get("metadata",{}))
 
 def write_csv(s,path,overwrite=False):
     buf=io.StringIO(newline=""); w=csv.writer(buf)
@@ -76,7 +76,7 @@ def read_csv(path):
     c=_clock(m); times=float(c.t0)+np.arange(shape[1])/float(c.rate)
     if not np.allclose(a[:,0],times,rtol=0,atol=1e-10/float(c.rate)): raise ValidationError("nonuniform CSV timestamps")
     v=a[:,1:]; v=v[:,::2]+1j*v[:,1::2] if cx else v
-    return Signal(v.T,c,tuple(m["units"]),tuple(m["channels"]))
+    return Signal(v.T,c,tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
 
 def read_wav(path,normalized=True):
     if Path(path).stat().st_size>256*2**20: raise ResourceLimit("WAV size")
@@ -215,12 +215,12 @@ def _safe_npz(path):
 
 def _restore_value(a,m):
     kind=m["kind"]
-    if kind=="signal": return Signal(a["data"],_clock(m),tuple(m["units"]),tuple(m["channels"]))
+    if kind=="signal": return Signal(a["data"],_clock(m),tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
     if kind=="spectrum":
         meta={k:v for k,v in m.items() if k not in ("kind","scale","units")}
         return Spectrum(readonly(a["frequency_hz"]),readonly(a["values"]),readonly(a["coefficients"]) if "coefficients" in a else None,m["scale"],meta,tuple(m["units"]))
     if kind=="time_frequency":
-        sm=m["signal"]; s=Signal(a["original_data"],_clock(sm),tuple(sm["units"]),tuple(sm["channels"]))
+        sm=m["signal"]; s=Signal(a["original_data"],_clock(sm),tuple(sm["units"]),tuple(sm["channels"]),sm.get("metadata",{}))
         meta={k:v for k,v in m.items() if k not in ("kind","signal")}
         return TimeFrequency(readonly(a["time_s"]),readonly(a["frequency_hz"]),readonly(a["coefficients"]),readonly(a["power"]),meta,s)
     if kind=="filter": return FilterSpec(rational(m["fs"]),a["coefficients"],m["realization"],m["label"])

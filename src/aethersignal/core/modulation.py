@@ -23,7 +23,7 @@ def am(s,fc,mu=.5,carrier=1.,phase=0.,suppressed=False,allow_overmodulation=Fals
     if not np.all(np.isfinite([mu,carrier,phase])) or mu<0 or (mu>1 and not allow_overmodulation):
         raise ValidationError("invalid modulation index")
     m=s.data if suppressed else 1+mu*s.data
-    return s.replace(carrier*m*np.cos(2*np.pi*fc/fs*np.arange(s.n)+phase))
+    return s.replace(carrier*m*np.cos(2*np.pi*fc/fs*np.arange(s.n)+phase),metadata={**s.metadata,"modulation":{"type":"dsb-sc" if suppressed else "am","carrier_hz":float(fc),"mu":float(mu),"carrier_amplitude":float(carrier),"phase_rad":float(phase),"overmodulated":bool(mu>1),"envelope_recovery":"requires spectral separation and no overmodulation"}})
 
 def coherent_demod(s,fc,lowpass,phase=0.):
     from .filters import apply
@@ -37,7 +37,7 @@ def fm(s,fc,deviation,phase=0.,mode="complex"):
     f=fc+deviation*s.data
     if np.max(abs(f))>=fs/2: raise ValidationError("FM phase step reaches Nyquist")
     p=np.concatenate([np.full((len(f),1),phase),phase+np.cumsum(2*np.pi*f[:,:-1]/fs,axis=-1)],axis=-1)
-    return s.replace(np.exp(1j*p) if mode=="complex" else np.cos(p))
+    return s.replace(np.exp(1j*p) if mode=="complex" else np.cos(p),metadata={**s.metadata,"modulation":{"type":"fm","carrier_hz":float(fc),"deviation_hz":float(deviation),"phase_rad":float(phase),"convention":"left_end_sample","mode":mode}})
 
 def instantaneous_frequency(s):
     if not np.iscomplexobj(s.data) or s.n<2: raise ValidationError("complex signal with at least two samples required")
@@ -45,7 +45,7 @@ def instantaneous_frequency(s):
     if np.any(abs(a)==0): raise ValidationError("phase undefined at zero magnitude")
     p=np.angle((a[:,1:]/abs(a[:,1:]))*np.conj(a[:,:-1]/abs(a[:,:-1])))
     if np.any(np.abs(p)>=np.pi-1e-12): raise ValidationError("ambiguous Nyquist phase step")
-    return s.replace(p*float(s.clock.rate)/(2*np.pi),units=("Hz",)*len(s.units))
+    return s.replace(p*float(s.clock.rate)/(2*np.pi),units=("Hz",)*len(s.units),metadata={**s.metadata,"measurement":{"type":"instantaneous_frequency","timestamp":"interval_start","input_count":s.n,"assumption":"absolute phase step below pi"}})
 
 def symbols(bits,scheme="qpsk"):
     b=np.asarray(bits)
@@ -75,3 +75,13 @@ def symbol_experiment(bits,scheme="qpsk",samples_per_symbol=4,ebn0_db=None,seed=
     received=y.reshape(-1,m).mean(axis=-1); decoded=decide(received,scheme)
     errors=int(np.count_nonzero(decoded!=bits))
     return {"samples":y,"reference":z,"received":received,"decoded":decoded,"bits":len(bits),"errors":errors,"ber":errors/len(bits),"ser":float(np.mean(np.any((decoded!=bits).reshape(-1,2 if scheme=="qpsk" else 1),axis=1))),"evm":float(np.sqrt(np.mean(abs(received-z)**2)/np.mean(abs(z)**2)))}
+
+def frequency_measurement(s):
+    """Masked finite phase differences; cannot detect arbitrary aliased phase steps."""
+    if not np.iscomplexobj(s.data) or s.n<2: raise ValidationError("complex input of length >=2 required")
+    a=s.data
+    mag=abs(a); valid=(mag[:,:-1]>0)&(mag[:,1:]>0)
+    unit=np.divide(a,mag,out=np.zeros_like(a),where=mag>0)
+    step=np.angle(unit[:,1:]*np.conj(unit[:,:-1]))
+    valid=valid&(abs(step)<np.pi-1e-12)
+    return {"frequency_hz":np.ma.array(step*float(s.clock.rate)/(2*np.pi),mask=~valid),"time_s":s.time[:-1],"convention":"interval_start; phase steps assumed below pi"}

@@ -1,7 +1,7 @@
 """Exact sample clocks and immutable finite signal values."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
-import hashlib
+import hashlib, json
 import numpy as np
 
 MAX_SAMPLES = 2**22
@@ -72,11 +72,20 @@ UNITS = {"1": ("dimensionless", 1.), "arb": ("arb", 1.), "V": ("voltage", 1.),
          "kPa": ("pressure", 1000.), "Hz": ("frequency", 1.), "s": ("time", 1.),
          "count": ("count", 1.)}
 
+def unit_definition(unit):
+    if not isinstance(unit,str) or not unit: raise UnitMismatch("invalid unit")
+    dimensions={}; factor=1.
+    for part in unit.split("*"):
+        if part not in UNITS: raise UnitMismatch("unknown arithmetic unit: "+part)
+        dimension,scale=UNITS[part]
+        if dimension!="dimensionless": dimensions[dimension]=dimensions.get(dimension,0)+1
+        factor*=scale
+    return dimensions,factor
+
 def conversion(src, dst):
-    if src == dst: return 1.
-    if src not in UNITS or dst not in UNITS or UNITS[src][0] != UNITS[dst][0]:
-        raise UnitMismatch(f"{src} incompatible with {dst}")
-    return UNITS[src][1]/UNITS[dst][1]
+    a,x=unit_definition(src); b,y=unit_definition(dst)
+    if a!=b: raise UnitMismatch(f"{src} incompatible with {dst}")
+    return x/y
 
 @dataclass(frozen=True, eq=False)
 class Signal:
@@ -84,6 +93,7 @@ class Signal:
     clock: Clock
     units: tuple[str, ...] = ("1",)
     channels: tuple[str, ...] = ()
+    metadata: dict = field(default_factory=dict)
     def __post_init__(self):
         a = np.asarray(self.data)
         if a.ndim == 1: a = a[None,:]
@@ -103,6 +113,9 @@ class Signal:
         object.__setattr__(self,"data",readonly(a))
         object.__setattr__(self,"units",units)
         object.__setattr__(self,"channels",names)
+        if not isinstance(self.metadata,dict): raise ValidationError("signal metadata must be a mapping")
+        json.dumps(self.metadata,allow_nan=False)
+        object.__setattr__(self,"metadata",freeze(self.metadata))
     @property
     def n(self): return self.data.shape[1]
     @property
@@ -111,11 +124,23 @@ class Signal:
     def last_time(self): return self.clock.t0 + (self.n-1)/self.clock.rate
     @property
     def time(self): return float(self.clock.t0)+np.arange(self.n)/float(self.clock.rate)
-    def replace(self, data, clock=None, units=None):
-        return Signal(data, clock or self.clock, units or self.units, self.channels)
+    def replace(self, data, clock=None, units=None, metadata=None):
+        return Signal(data, clock or self.clock, units or self.units, self.channels, self.metadata if metadata is None else metadata)
+    def calibrated(self,scale,offset=0.,units=("1",)):
+        """Explicit affine calibration; never infer physical units from counts."""
+        a=np.asarray(scale,dtype=float); b=np.asarray(offset,dtype=float)
+        if a.ndim>1 or b.ndim>1 or a.size not in (1,len(self.units)) or b.size not in (1,len(self.units)) or not np.all(np.isfinite(a)) or not np.all(np.isfinite(b)) or np.any(a==0):
+            raise ValidationError("invalid calibration parameters")
+        target=tuple(units)
+        if len(target)==1: target*=len(self.units)
+        if len(target)!=len(self.units): raise UnitMismatch("calibration unit count")
+        for u in target: unit_definition(u)
+        y=self.data*a.reshape(-1,1)+b.reshape(-1,1)
+        return self.replace(y,units=target,metadata={**self.metadata,"calibration":{"scale":a.tolist(),"offset":b.tolist(),"source_units":self.units,"target_units":target}})
     def digest(self):
         h = hashlib.sha256(self.data.tobytes())
         h.update(repr((self.data.shape,self.data.dtype.str,self.clock,self.units,self.channels)).encode())
+        h.update(json.dumps(self.metadata,sort_keys=True,separators=(",",":"),allow_nan=False).encode())
         return h.hexdigest()
 
 def aligned(x,y, same_length=True):
@@ -126,11 +151,12 @@ def aligned(x,y, same_length=True):
 def add(x,y):
     aligned(x,y)
     factors = np.array([conversion(b,a) for a,b in zip(x.units,y.units)])[:,None]
-    return x.replace(x.data+y.data*factors)
+    return x.replace(x.data+y.data*factors,metadata={"operation":"add","inputs":[x.digest(),y.digest()]})
 
 def multiply(x,y):
     aligned(x,y)
-    return x.replace(x.data*y.data, units=tuple(b if a=="1" else a if b=="1" else f"{a}*{b}" for a,b in zip(x.units,y.units)))
+    for u in (*x.units,*y.units): unit_definition(u)
+    return x.replace(x.data*y.data, units=tuple(b if a=="1" else a if b=="1" else f"{a}*{b}" for a,b in zip(x.units,y.units)),metadata={"operation":"multiply","inputs":[x.digest(),y.digest()]})
 
 class FrozenDict(dict):
     """JSON-compatible immutable metadata."""
