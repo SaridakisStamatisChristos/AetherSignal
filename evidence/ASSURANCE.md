@@ -1,0 +1,7 @@
+# Candidate assurance checkpoint
+
+**Observed executable baseline:** `c35f8f48360c22086503f4ba9b6b97200640c21d`, [CI 47355423329](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/runs/47355423329). All four Windows/Ubuntu Python 3.11/3.12 jobs passed 157 tests each. Ubuntu 3.11 [artifact 15851317243](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/runs/47355423329/artifacts/15851317243) was downloaded and inspected: 30 mapped A–F test groups passed, all six hosted CPU workload median targets met, actual 150-frame 1080p movie decoded, and actual Qt captures, package build, wheelhouse locks and inventories produced. This is not a declaration that all original acceptance requirements passed.
+
+**Status: PARTIAL / not release-qualified.** The thirty gates remain individually tracked in campaigns.json. No deviation was accepted. Human/native desktop review, remaining original falsification, reference hardware and third-party redistribution review remain open. Project MIT source license added under the user's documentation/license request; no bundled binary clearance. Documentation, SVG assets and packaging metadata must pass new candidate CI. No scientific behavior changed in this documentation commit.
+
+Historical implementation increments overlapped campaign boundaries; preserved in campaign ledger and failure history. Full A–L handoff remains intact; G–L are reserved. No merge or release performed.

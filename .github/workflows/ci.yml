@@ -1,0 +1,106 @@
+name: Scientific and desktop candidate matrix
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aethersignal-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        python: ['3.11', '3.12']
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      AETHERSIGNAL_RELEASE: '1'
+      AETHERSIGNAL_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      AETHERSIGNAL_EVIDENCE: ${{ github.workspace }}/ci-evidence
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # observed v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # observed v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: System dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libgl1 libxkbcommon0
+      - name: System dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install candidate
+        run: python -m pip install ".[studio,export,dev]"
+      - name: Dependency consistency
+        run: python -m pip check
+      - name: Installed inventory
+        run: python tools/inventory.py --out ci-evidence
+      - name: Environment
+        run: |
+          python -m aethersignal doctor --json
+          python -m pip freeze
+          ffmpeg -version
+      - name: Compile
+        run: python -m compileall -q src tests
+      - name: Science and integration
+        run: python -m pytest -q --junitxml=results.xml
+      - name: CLI documented project flow
+        run: |
+          python -m aethersignal examples open chirp-stft --out demo.asig
+          python -m aethersignal validate demo.asig --json
+          python -m aethersignal run demo.asig --out outputs/chirp
+          python -m aethersignal export outputs/chirp --format svg,png,npz,csv --out outputs/figures
+      - name: Core-only isolated profile
+        run: |
+          python -m venv "core profile"
+          python tools/check_core_profile.py "core profile"
+      - name: Materialize editable examples
+        run: python tools/materialize_examples.py
+      - name: Build distribution
+        run: python -m build
+      - name: Generate native wheelhouse and hash lock
+        run: python tools/wheelhouse.py --out wheelhouse --profile studio
+      - name: Offline install and wrapper smoke (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash install.sh --profile studio --wheelhouse wheelhouse
+          bash aether.sh doctor --json
+          bash aether.sh validate demo.asig --json
+          bash aether.sh run demo.asig --out outputs/offline
+      - name: Offline install and wrapper smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\install.ps1 -Profile studio -Wheelhouse wheelhouse
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\aether.ps1 doctor --json
+          .\aether.ps1 validate demo.asig --json
+          .\aether.ps1 run demo.asig --out outputs/offline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Full core benchmark (runner, not reference hardware)
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.11'
+        run: python benchmarks/run.py --suite core --repetitions 15 --warmups 3 --out ci-evidence/benchmark-core.json
+      - name: Benchmark smoke
+        run: python benchmarks/run.py --suite smoke --out ci-evidence/benchmark-smoke.json
+      - name: Candidate requirement evidence
+        if: always() && hashFiles('results.xml') != ''
+        run: python tools/qualify.py --junit results.xml --out ci-evidence/qualification.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # observed v4
+        if: always()
+        with:
+          name: evidence-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            results.xml
+            outputs/
+            dist/
+            ci-evidence/
+            examples/generated/
+            wheelhouse/requirements.lock
+            wheelhouse/manifest.json
