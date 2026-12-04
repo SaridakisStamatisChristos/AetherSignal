@@ -1,0 +1,57 @@
+name: Scientific and desktop candidate matrix
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        python: ['3.11', '3.12']
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: System dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libgl1 libxkbcommon0
+      - name: System dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install candidate
+        run: python -m pip install ".[studio,export,dev]"
+      - name: Environment
+        run: |
+          python -m aethersignal doctor --json
+          python -m pip freeze
+          ffmpeg -version
+      - name: Compile
+        run: python -m compileall -q src tests
+      - name: Science and integration
+        run: python -m pytest -q --junitxml=results.xml
+      - name: CLI documented project flow
+        run: |
+          python -m aethersignal examples open chirp-stft --out demo.asig
+          python -m aethersignal validate demo.asig --json
+          python -m aethersignal run demo.asig --out outputs/chirp
+          python -m aethersignal export outputs/chirp --format svg,png,npz,csv --out outputs/figures
+      - name: Build distribution
+        run: python -m build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            results.xml
+            outputs/
+            dist/
