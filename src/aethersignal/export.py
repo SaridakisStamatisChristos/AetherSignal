@@ -8,7 +8,7 @@ from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnav
 from .core.spectrum import Spectrum
 from .core.timefreq import TimeFrequency
 from .core.filters import FilterSpec
-from .project import canonical, atomic_write, strict_json, bounded_npy
+from .project import canonical, atomic_write, strict_json, bounded_npy, digest
 
 def sha(path):
     h=hashlib.sha256()
@@ -48,6 +48,32 @@ def load_signal(path):
     if list(a.shape)!=meta["shape"] or a.dtype.str!=meta["dtype"]: raise ValidationError("metadata mismatch")
     return Signal(a,_clock(meta),tuple(meta["units"]),tuple(meta["channels"]),meta.get("metadata",{}))
 
+def _publish_pair(path,data,side,metadata,overwrite=False):
+    """Stage both files; rollback on publication errors. Hash rejects crash-torn pairs."""
+    path,side=Path(path),Path(side)
+    if path.parent!=side.parent: raise ValidationError("sidecar must share directory")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if not overwrite and (path.exists() or side.exists()): raise FileExistsError(path)
+    if any(p.is_symlink() or p.exists() and not p.is_file() for p in (path,side)): raise ValidationError("unsafe pair destination")
+    stage=Path(tempfile.mkdtemp(prefix=".asig-pair-",dir=path.parent)); published=[]; backups=[]
+    try:
+        for i,(target,raw) in enumerate(((path,data),(side,metadata))):
+            atomic_write(stage/str(i),raw)
+            if target.exists():
+                if not overwrite: raise FileExistsError(target)
+                backup=stage/("old"+str(i)); os.link(target,backup); backups.append((target,backup))
+        for i,target in enumerate((path,side)):
+            if overwrite: os.replace(stage/str(i),target)
+            else: os.link(stage/str(i),target)
+            published.append(target)
+    except BaseException:
+        for target in reversed(published):
+            backup=next((b for t,b in backups if t==target),None)
+            if backup is not None: os.replace(backup,target)
+            else: target.unlink(missing_ok=True)
+        raise
+    finally: shutil.rmtree(stage)
+
 def write_csv(s,path,overwrite=False):
     buf=io.StringIO(newline=""); w=csv.writer(buf)
     cx=np.iscomplexobj(s.data)
@@ -56,13 +82,14 @@ def write_csv(s,path,overwrite=False):
         w.writerow([repr(float(t))]+[repr(float(v)) for x in values for v in ([x.real,x.imag] if cx else [x])])
     path=Path(path); side=path.with_suffix(path.suffix+".json")
     if not overwrite and (path.exists() or side.exists()): raise FileExistsError(path)
-    atomic_write(path,buf.getvalue().encode(),overwrite)
-    atomic_write(side,canonical({**signal_meta(s),"complex":cx}),overwrite)
+    data=buf.getvalue().encode()
+    _publish_pair(path,data,side,canonical({**signal_meta(s),"complex":cx,"sha256":hashlib.sha256(data).hexdigest()}),overwrite)
 
 def read_csv(path):
     path=Path(path)
     if path.stat().st_size>64*2**20: raise ResourceLimit("CSV limit")
     m=strict_json(path.with_suffix(path.suffix+".json").read_bytes()); shape=m["shape"]; admit(*shape,arrays=3)
+    if "sha256" in m and sha(path)!=m["sha256"]: raise ValidationError("CSV checksum mismatch")
     with path.open(newline="",encoding="utf-8") as f:
         rd=csv.reader(f); header=next(rd); cx=m["complex"]
         expected=["time_s"]+[v for ch in m["channels"] for v in ([ch+".real",ch+".imag"] if cx else [ch])]
@@ -78,8 +105,32 @@ def read_csv(path):
     v=a[:,1:]; v=v[:,::2]+1j*v[:,1::2] if cx else v
     return Signal(v.T,c,tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
 
+def wav_format(path):
+    """Read RIFF/RIFX fmt chunk without trusting or loading data chunks."""
+    import struct
+    with Path(path).open("rb") as f:
+        header=f.read(12)
+        if len(header)!=12 or header[:4] not in (b"RIFF",b"RIFX",b"RF64") or header[8:]!=b"WAVE": raise ValidationError("invalid WAV header")
+        endian=">" if header[:4]==b"RIFX" else "<"
+        for _ in range(4096):
+            h=f.read(8)
+            if len(h)!=8: break
+            kind,size=struct.unpack(endian+"4sI",h)
+            if kind==b"fmt ":
+                if not 16<=size<=65536: raise ValidationError("invalid WAV format chunk")
+                data=f.read(size)
+                if len(data)!=size: raise ValidationError("truncated WAV format")
+                tag,ch,rate,byte_rate,align,bits=struct.unpack(endian+"HHIIHH",data[:16])
+                valid=struct.unpack(endian+"H",data[18:20])[0] if tag==65534 and size>=40 else bits
+                if not 0<valid<=bits<=64 or not 1<=ch<=16 or rate<=0: raise ValidationError("invalid WAV format values")
+                return {"format_tag":tag,"declared_bits":bits,"valid_bits":valid,"channels":ch,"sample_rate_hz":rate,"block_align":align}
+            if kind==b"data": break
+            f.seek(size+(size%2),1)
+    raise ValidationError("missing WAV format chunk")
+
 def read_wav(path,normalized=True):
     if Path(path).stat().st_size>256*2**20: raise ResourceLimit("WAV size")
+    fmt=wav_format(path)
     fs,a=wavfile.read(path); a=np.asarray(a)
     source_dtype=a.dtype.str; container_bits=a.dtype.itemsize*8
     if a.ndim==1: a=a[:,None]
@@ -87,7 +138,7 @@ def read_wav(path,normalized=True):
     admit(a.shape[1],a.shape[0],arrays=3)
     if normalized and a.dtype.kind=="u": a=(a.astype(float)-2**(8*a.dtype.itemsize-1))/2**(8*a.dtype.itemsize-1)
     elif normalized and a.dtype.kind=="i": a=a.astype(float)/2**(8*a.dtype.itemsize-1)
-    return Signal(a.T,Clock(int(fs)),("1" if normalized or a.dtype.kind=="f" else "count",),metadata={"wav":{"source_dtype":source_dtype,"container_bits":container_bits,"mode":"normalized" if normalized else "count","source_sha256":sha(path)}})
+    return Signal(a.T,Clock(int(fs)),("1" if normalized or a.dtype.kind=="f" else "count",),metadata={"wav":{**fmt,"source_dtype":source_dtype,"container_bits":container_bits,"mode":"normalized" if normalized else "count","source_sha256":sha(path)}})
 
 def write_wav(s,path,mode="float32",clip=False,overwrite=False):
     if np.iscomplexobj(s.data) or s.clock.den!=1 or s.clock.num>2**31-1 or any(u!="1" for u in s.units):
@@ -121,7 +172,7 @@ def arrays_for(value):
             if isinstance(v,np.ndarray):
                 a[k]=np.asarray(v)
                 if np.ma.isMaskedArray(v): a[k+"_valid"]=~np.ma.getmaskarray(v)
-            elif isinstance(v,(str,float,int,bool)) or v is None: m[k]=v
+            elif isinstance(v,(str,float,int,bool,list,tuple,dict)) or v is None: m[k]=v
         return a,m
     raise ValidationError("unsupported output type")
 
@@ -154,7 +205,9 @@ def _figure(run):
 
 def export_run(run,path,formats=("npz","csv"),overwrite=False,cancel=None):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
-    if path.exists(): raise FileExistsError(path)
+    if path.exists() and not overwrite: raise FileExistsError(path)
+    if path.is_symlink() or path.exists() and not path.is_dir(): raise ValidationError("unsafe export destination")
+    if path.exists(): inspect_run(path)  # replace only a validated run bundle, never arbitrary user data
     allowed={"npz","csv","svg","png","npy","wav"}
     if set(formats)-allowed: raise ValidationError("unknown export format")
     temp=Path(tempfile.mkdtemp(prefix=".asig-run-",dir=path.parent))
@@ -193,7 +246,13 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False,cancel=None):
         manifest={**run.manifest,"outputs":index,"files":{f.name:sha(f) for f in sorted(temp.iterdir())}}
         (temp/"run.json").write_bytes(canonical(manifest))
         if cancel and cancel(): raise Cancelled("export cancelled")
-        os.rename(temp,path)
+        if overwrite and path.exists():
+            backup=Path(tempfile.mkdtemp(prefix=".asig-backup-",dir=path.parent)); backup.rmdir()
+            os.rename(path,backup)
+            try: os.rename(temp,path)
+            except BaseException: os.rename(backup,path); raise
+            else: shutil.rmtree(backup)
+        else: os.rename(temp,path)
     finally:
         if temp.exists(): shutil.rmtree(temp)
     return path
@@ -203,6 +262,8 @@ def inspect_run(path):
     if manifest.is_symlink() or manifest.stat().st_size>64*2**20: raise ValidationError("unsafe run manifest")
     m=strict_json(manifest.read_bytes())
     if m.get("schema")!="aethersignal.run/1.0": raise ValidationError("unknown run schema")
+    identity={k:v for k,v in m.items() if k not in ("run_id","outputs","files")}
+    if digest(identity)!=m.get("run_id"): raise ValidationError("run identity mismatch")
     for f,h in m["files"].items():
         if Path(f).name!=f or "/" in f or "\\" in f or (path/f).is_symlink() or sha(path/f)!=h:
             raise ValidationError("artifact hash/path mismatch: "+f)
@@ -390,8 +451,7 @@ def write_npy(s,path,overwrite=False):
     path=Path(path); side=path.with_suffix(path.suffix+".json")
     if not overwrite and (path.exists() or side.exists()): raise FileExistsError(path)
     buf=io.BytesIO(); np.save(buf,s.data,allow_pickle=False); data=buf.getvalue()
-    atomic_write(path,data,overwrite)
-    atomic_write(side,canonical({**signal_meta(s),"sha256":hashlib.sha256(data).hexdigest()}),overwrite)
+    _publish_pair(path,data,side,canonical({**signal_meta(s),"sha256":hashlib.sha256(data).hexdigest()}),overwrite)
 
 def read_npy(path,clock=None,units=("1",),channels=()):
     path=Path(path)

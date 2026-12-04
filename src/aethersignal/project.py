@@ -58,12 +58,31 @@ def validate_document(d):
         if name in d and not isinstance(d[name],dict): raise ValidationError("invalid "+name)
     canonical(d)
 
+CURRENT_SCHEMA="aethersignal.project/1.0"
+def _migrate_09(d):
+    """Explicit legacy draft dialect: same graph grammar, optional seed."""
+    d=dict(d); d["schema"]=CURRENT_SCHEMA
+    d.setdefault("root_seed",0)
+    return d
+
+MIGRATIONS={"aethersignal.project/0.9":_migrate_09}
+def migrate_document(d):
+    if not isinstance(d,dict): raise ValidationError("project must be an object")
+    version=d.get("schema")
+    if version==CURRENT_SCHEMA: return d
+    if version not in MIGRATIONS: raise ValidationError("unsupported project schema: "+str(version))
+    old=digest(d); migrated=MIGRATIONS[version](d)
+    extensions=dict(migrated.get("extensions",{}))
+    extensions["aethersignal.migration"]={"source_schema":version,"source_sha256":old}
+    migrated["extensions"]=extensions
+    return migrated
+
 def normalize_document(d):
     """Canonical defaults and stable ordering, preserving explicit output order."""
     from .engine import REGISTRY, clock
     import inspect
     # Round-trip to detach caller state and normalize tuples to JSON arrays.
-    d=strict_json(canonical(d))
+    d=migrate_document(strict_json(canonical(d)))
     validate_document(d)
     for name,default in (("assets",[]),("views",{}),("extensions",{})): d.setdefault(name,default)
     for node in d["nodes"]:
@@ -163,7 +182,7 @@ class Project:
                 info=z.getinfo("project.json")
                 if info.file_size>MAX_JSON: raise ResourceLimit("project size")
                 with z.open(info) as f: d=strict_json(f.read(MAX_JSON+1))
-                validate_document(d)
+                d=migrate_document(d); validate_document(d)
                 declared={"project.json"}|{a["path"] for a in d.get("assets",[])}
                 if {m.filename for m in z.infolist()}!=declared: raise ValidationError("unexpected archive members")
                 for a in d.get("assets",[]):
@@ -172,7 +191,7 @@ class Project:
             root=path if path.is_dir() else path.parent
             manifest=path/"project.json" if path.is_dir() else path
             with manifest.open("rb") as f: d=strict_json(f.read(MAX_JSON+1))
-            validate_document(d)
+            d=migrate_document(d); validate_document(d)
             total=0
             for a in d.get("assets",[]):
                 f=root/a["path"]
@@ -181,6 +200,10 @@ class Project:
                 if total>MAX_BYTES: raise ResourceLimit("project asset budget")
                 assets[a["id"]]=f.read_bytes()
         return cls.from_dict(d,assets)
+    @classmethod
+    def migrate_file(cls,source,destination):
+        if Path(source).resolve()==Path(destination).resolve(): raise ValidationError("migration requires a separate destination; original retained")
+        p=cls.load(source); p.save(destination); return p
     def save(self,path,overwrite=False):
         path=Path(path)
         if path.suffix==".asig":

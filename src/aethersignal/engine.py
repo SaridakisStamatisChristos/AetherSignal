@@ -43,6 +43,7 @@ register("calibrate",{"in":"signal"},"signal",unary(Signal.calibrated),Signal.ca
 register("response",{"in":"filter"},"response",unary(filters.response),filters.response,("f",))
 register("correlation",{"x":"signal","y":"signal"},"correlation",binary(correlation.correlation),correlation.correlation,("x","y"))
 register("convolution",{"x":"signal","y":"signal"},"array",binary(correlation.convolution),correlation.convolution,("x","h"))
+register("convolution_details",{"x":"signal","y":"signal"},"metrics",binary(correlation.convolution_result),correlation.convolution_result,("x","h"))
 def _delay(s,samples):
     if type(samples) is not int or not 0<=samples<s.n: raise ValidationError("invalid delay")
     a=np.zeros_like(s.data); a[:,samples:]=s.data[:,:s.n-samples]; return s.replace(a)
@@ -100,7 +101,7 @@ def compile_project(project):
             rate=rational(p["fs"])
             if rate<=0: raise ValidationError("invalid filter clock: "+k)
             meta[k]=rate
-        elif kind in ("add","multiply","convolution","correlation"):
+        elif kind in ("add","multiply","convolution","convolution_details","correlation"):
             x,y=ins["x"],ins["y"]
             if x[0]!=y[0]: raise ClockMismatch("incompatible clock at "+k+"; insert explicit resampling")
             if x[3]!=y[3] or kind in ("add","multiply") and x[1]!=y[1]: raise ValidationError("incompatible signal dimensions: "+k)
@@ -160,7 +161,7 @@ def compile_project(project):
             if any(type(v) is not int for v in (length,hop,m)) or not 1<=hop<=length<=n or m<length: raise ValidationError("invalid STFT dimensions")
             frames=n//hop+2*length//hop+4
             retained=frames*m*x[3]*24+n*x[3]*16; temporary=frames*m*x[3]*40
-        elif typ in ("array","correlation"):
+        elif typ in ("array","correlation") or kind=="convolution_details":
             x,y=ins["x"],ins["y"]; n=x[1]+y[1]-1; admit(x[3],n,arrays=3)
             retained=n*(x[3]*16+8); temporary=retained*3
         elif typ=="symbols":
@@ -207,6 +208,9 @@ class RunResult:
         return export_run(self,path,formats,overwrite,cancel)
 class Engine:
     def validate(self,project): compile_project(project)
+    def diagnostics(self,project):
+        from .contracts import graph_diagnostics
+        return graph_diagnostics(project)
     def run(self,project,cancel=None,progress=None):
         nodes,incoming,order,selected=compile_project(project); d=project.document
         cache={}; hashes={}; used=0
@@ -229,6 +233,12 @@ class Engine:
             if progress: progress(index+1,len(order))
         if cancel and cancel(): raise Cancelled("run cancelled")
         meta={"schema":"aethersignal.run/1.0","project":d,"project_hash":project.hash,"root_seed":d["root_seed"],"numpy":np.__version__,"scipy":scipy.__version__,"platform":platform.platform(),"workers":1,"backend":"cpu","node_hashes":hashes,"status":"complete"}
-        meta["normalized_project_hash"]=project.hash
+        from . import __version__
+        from pathlib import Path
+        package=Path(__file__).parent
+        source_hash=hashlib.sha256()
+        for path in sorted(package.rglob("*.py")):
+            source_hash.update(path.relative_to(package).as_posix().encode()); source_hash.update(path.read_bytes())
+        meta.update(application_version=__version__,application_source_sha256=source_hash.hexdigest(),dtype="float64/complex128",rng="PCG64/SeedSequence(root_seed, SHA256(node_id))",normalized_project_hash=project.hash)
         run_id=digest(meta); meta["run_id"]=run_id
         return RunResult(run_id,MappingProxyType({k+".out":cache[k] for k in selected}),freeze(meta),project)
