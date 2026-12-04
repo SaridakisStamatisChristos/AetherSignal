@@ -27,20 +27,35 @@ def catalog():
     add("qpsk","EX12 · QPSK noise",[node("q","symbols",scheme="qpsk",count=4096,ebn0_db=4) ],[],["q"])
     return out
 
-def sweep(project,param,values,cancel=None):
-    if len(values)>256 or not values: raise ValidationError("sweep requires 1–256 values")
-    node_id,field=param.split(".",1)
-    results=[]
+def iter_sweep(project,param,values,cancel=None):
+    """Yield one point at a time; completed points survive cancellation at the caller."""
+    if not values or len(values)>256: raise ValidationError("sweep requires 1–256 values")
+    try: node_id,field=param.split(".",1)
+    except ValueError as exc: raise ValidationError("parameter must be node.field") from exc
+    original=project.document
+    if not any(n["id"]==node_id and field in n["params"] for n in original["nodes"]): raise ValidationError("unknown sweep parameter")
+    from .project import digest
     for i,value in enumerate(values):
         if cancel and cancel(): raise Cancelled("sweep cancelled")
         d=project.document
-        matches=[n for n in d["nodes"] if n["id"]==node_id and field in n["params"]]
-        if len(matches)!=1: raise ValidationError("unknown sweep parameter")
-        matches[0]["params"][field]=value
-        from .project import digest
+        n=next(n for n in d["nodes"] if n["id"]==node_id); n["params"][field]=value
         d["root_seed"]=int(digest([d["root_seed"],param,i,value])[:16],16)
-        try: results.append((value,Engine().run(project.edited(d)),None))
-        except (ValueError,RuntimeError) as e: results.append((value,None,str(e)))
+        try: run=Engine().run(project.edited(d),cancel=cancel)
+        except Cancelled: raise
+        except (ValueError,RuntimeError) as e:
+            yield value,None,str(e)
+        else: yield value,run,None
+
+def sweep(project,param,values,cancel=None):
+    """Bounded convenience API; use iter_sweep to stream large sweeps."""
+    from .engine import _bytes
+    from .core.types import ResourceLimit,MAX_BYTES
+    results=[]; used=0
+    for row in iter_sweep(project,param,values,cancel):
+        if row[1] is not None:
+            used+=_bytes(dict(row[1].outputs))
+            if used>MAX_BYTES: raise ResourceLimit("retained sweep budget; use iter_sweep")
+        results.append(row)
     return results
 
 def measurements(run):

@@ -3,7 +3,7 @@ import argparse, importlib.util, json, shutil, sys
 from pathlib import Path
 from . import __version__, Project, Engine
 from .core.types import ValidationError, NumericalError, ResourceLimit, CapabilityUnavailable, Cancelled
-from .experiments import catalog, sweep
+from .experiments import catalog, iter_sweep, measurements
 from .project import canonical
 def doctor():
     return {"version":__version__,"python":sys.version.split()[0],"backend":"cpu","numpy":importlib.util.find_spec("numpy") is not None,"scipy":importlib.util.find_spec("scipy") is not None,"studio":all(importlib.util.find_spec(x) is not None for x in ("PySide6","pyqtgraph")),"export":importlib.util.find_spec("matplotlib") is not None,"ffmpeg":shutil.which("ffmpeg"),"ffprobe":shutil.which("ffprobe")}
@@ -53,13 +53,23 @@ def main(argv=None):
                     d=p.document; d["root_seed"]=a.seed; p=p.edited(d)
                 run=Engine().run(p); run.export(a.out); result={"run_id":run.run_id,"out":a.out}
             else:
-                vals=[json.loads(x) for x in a.values.split(",")]; runs=sweep(p,a.param,vals)
+                vals=[json.loads(x) for x in a.values.split(",")]
                 out=Path(a.out); out.mkdir(parents=True,exist_ok=False); rows=[]
-                for i,(v,run,error) in enumerate(runs):
-                    if run: run.export(out/f"point-{i:04d}")
-                    rows.append({"value":v,"run_id":run.run_id if run else None,"error":error})
-                result={"status":"partial" if any(r["error"] for r in rows) else "complete","rows":rows}
-                (out/"sweep.json").write_bytes(canonical(result))
+                from .project import atomic_write
+                status="complete"
+                try:
+                    for i,(v,run,error) in enumerate(iter_sweep(p,a.param,vals)):
+                        if run: run.export(out/f"point-{i:04d}")
+                        rows.append({"value":v,"run_id":run.run_id if run else None,"error":error,"measurements":measurements(run) if run else None})
+                        atomic_write(out/"sweep.json",canonical({"status":"running","rows":rows}),overwrite=True)
+                except (KeyboardInterrupt,Cancelled): status="cancelled"
+                except BaseException:
+                    atomic_write(out/"sweep.json",canonical({"status":"failed","rows":rows}),overwrite=True)
+                    raise
+                if status=="complete" and any(r["error"] for r in rows): status="partial"
+                result={"status":status,"rows":rows}
+                atomic_write(out/"sweep.json",canonical(result),overwrite=True)
+                if status=="cancelled": print(json.dumps(result)); return 5
         elif a.cmd in ("inspect","export","render"):
             from .export import inspect_run,restore_run,render_movie
             if a.cmd=="inspect": result=inspect_run(a.run)
