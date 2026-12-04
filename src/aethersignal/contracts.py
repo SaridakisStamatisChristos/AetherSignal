@@ -1,6 +1,6 @@
 """Machine-readable registry and non-executing graph diagnostics."""
 import inspect
-from .core.types import ValidationError
+from .core.types import ValidationError,ResourceLimit
 
 INTEGER={"n","nfft","length","hop","segment","taps","order","up","down","index","width","harmonics","count","samples_per_symbol","samples","padlen","channel"}
 BOOLEAN={"allow_alias","bandlimited","step","shift","suppressed","allow_overmodulation","interior_only"}
@@ -76,5 +76,6 @@ def graph_diagnostics(project):
     except CycleError: add("CYCLE","graph","cycle detected")
     if not errors:
         try: compile_project(project)
+        except ResourceLimit as e: add("RESOURCE_LIMIT","graph",e)
         except (ValueError,TypeError,KeyError,OverflowError) as e: add("PREFLIGHT","graph",e)
     return errors

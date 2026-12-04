@@ -35,3 +35,11 @@ def test_minmax_spike():
     x=np.arange(100000); y=np.zeros_like(x); y[12345]=100
     a,b=minmax(x,y,1000)
     assert 100 in b and 12345 in a
+
+def test_zoom_preserves_original_samples():
+    from aethersignal.studio import viewport_envelope
+    x=np.arange(100000); y=np.zeros_like(x); y[12345]=100
+    a,b,_,_=viewport_envelope(x,y,0,99999,1000)
+    assert 100 in b and 12345 in a
+    a,b,l,r=viewport_envelope(x,y,12340,12350,1000)
+    np.testing.assert_array_equal(a,x[l:r]); np.testing.assert_array_equal(b,y[l:r])

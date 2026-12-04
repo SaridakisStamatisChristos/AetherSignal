@@ -73,7 +73,8 @@ def main(argv=None):
             p=Project.load(a.project)
             if a.cmd=="validate":
                 diagnostics=Engine().diagnostics(p)
-                if diagnostics: print(json.dumps({"valid":False,"diagnostics":diagnostics})); return 2
+                if diagnostics:
+                    print(json.dumps({"valid":False,"diagnostics":diagnostics})); return 5 if any(x["code"]=="RESOURCE_LIMIT" for x in diagnostics) else 2
                 result={"valid":True,"hash":p.hash}
             elif a.cmd=="run":
                 if a.seed is not None:

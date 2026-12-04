@@ -24,6 +24,13 @@ def minmax(x,y,buckets=2000):
             points.extend(sorted({start+int(np.argmin(a)),start+int(np.argmax(a))}))
     return x[points],y[points]
 
+def viewport_envelope(x,y,lo,hi,buckets=2000):
+    """Display actual samples inside viewport, retaining extrema and boundary neighbors."""
+    left=max(0,int(np.searchsorted(x,lo,"left"))-1); right=min(len(x),int(np.searchsorted(x,hi,"right"))+1)
+    if left>=right: return x[:0],y[:0],left,right
+    a,b=minmax(x[left:right],y[left:right],buckets)
+    return a,b,left,right
+
 class GraphNode(W.QGraphicsRectItem):
     def __init__(self,id,x,y,selected,moved):
         super().__init__(0,0,145,48); self.id=id; self.selected=selected; self.moved=moved
@@ -49,7 +56,7 @@ class Studio(W.QMainWindow):
         self.resize(1440,900); self.setMinimumSize(900,620)
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="asig")
         self.bridge=Bridge(self); self.bridge.completed.connect(self.finished); self.bridge.progress.connect(self.progress); self.bridge.auxiliary.connect(self.auxiliary_finished)
-        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.phasor_bound=1.; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
+        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.phasor_bound=1.; self.waveform_timers=[]; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
         import os
         if os.environ.get("AETHERSIGNAL_TEST_SETTINGS"): self.settings=QtCore.QSettings(os.environ["AETHERSIGNAL_TEST_SETTINGS"],QtCore.QSettings.Format.IniFormat)
         self.examples=catalog(); self.project=project or self.examples["fourier"]
@@ -378,7 +385,13 @@ class Studio(W.QMainWindow):
         if token!=self.token: return
         self.active_kind=None
         if error: self.progressbar.setValue(0); self.error(error); return
-        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.settings.setValue("run_history",[self.log.item(i).text() for i in range(max(0,self.log.count()-50),self.log.count())]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.update_extra_instruments(); self.tabs.setCurrentWidget(self.plot_scroll); self.statusBar().showMessage("Completed "+result.run_id[:16]+" — CPU snapshot")
+        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.settings.setValue("run_history",[self.log.item(i).text() for i in range(max(0,self.log.count()-50),self.log.count())])
+        self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)])
+        try:
+            self.update_extra_instruments(); self.render(); self.tabs.setCurrentWidget(self.plot_scroll)
+        except Exception as exc:
+            self.error("Numerical run complete; instrument rendering failed: "+str(exc)); return
+        self.statusBar().showMessage("Completed "+result.run_id[:16]+" — CPU snapshot")
     def redisplay(self,*args):
         if self.run_result is not None: self.render(); self.draw_comparison(); self.phasor_reset()
     def link_cursor(self,plot,position):
@@ -388,7 +401,24 @@ class Studio(W.QMainWindow):
                 if other is not line:
                     blocker=QtCore.QSignalBlocker(other); other.setValue(line.value()); del blocker
         cur.sigPositionChanged.connect(sync); return cur
+    def plot_waveform(self,p,time,values,pen,name):
+        x,y=minmax(time,values); curve=p.plot(x,y,pen=pen,name=name)
+        timer=QtCore.QTimer(p); timer.setSingleShot(True); timer.setInterval(40)
+        self.waveform_timers.append(timer)
+        view=p.getViewBox(); last=[None]
+        def update():
+            lo,hi=view.viewRange()[0]
+            x,y,l,r=viewport_envelope(time,values,lo,hi)
+            state=(l,r)
+            if state==last[0]: return
+            last[0]=state
+            curve.setData(x,y,symbol="o" if r-l<=300 else None,symbolSize=3)
+        timer.timeout.connect(update)
+        view.sigXRangeChanged.connect(lambda *_:timer.start())
     def render(self):
+        for timer in self.waveform_timers:
+            timer.stop()
+        self.waveform_timers=[]
         self.cursors=[]; self.plots.clear(); lines=[]; i=0
         colors=["#46c7e9","#f6b95d","#b8a5ee","#65caa3"] if self.dark else ["#00769c","#a95b00","#7440b0","#187d5d"]
         for k,v in self.run_result.outputs.items():
@@ -406,8 +436,8 @@ class Studio(W.QMainWindow):
                 time=v.time; p.addLegend()
                 for j,a in enumerate(v.data):
                     if self.channel.currentIndex() not in (0,j+1): continue
-                    p.plot(time,a.real,pen=pg.mkPen(colors[j%4],width=1.5),name=v.channels[j],autoDownsample=True,downsampleMethod="peak",clipToView=True)
-                    if np.iscomplexobj(a): p.plot(time,a.imag,pen=pg.mkPen(colors[(j+1)%4],style=QtCore.Qt.PenStyle.DashLine),name=v.channels[j]+" Q",autoDownsample=True,downsampleMethod="peak",clipToView=True)
+                    self.plot_waveform(p,time,a.real,pg.mkPen(colors[j%4],width=1.5),v.channels[j])
+                    if np.iscomplexobj(a): self.plot_waveform(p,time,a.imag,pg.mkPen(colors[(j+1)%4],style=QtCore.Qt.PenStyle.DashLine),v.channels[j]+" Q")
                 if v.metadata.get("generator")=="tone" and v.metadata.get("allow_alias") and abs(v.metadata["frequency_hz"])>float(v.clock.rate)/2:
                     f=v.metadata["frequency_hz"]; t=np.linspace(0,min(float(v.duration),5/abs(f)),1000); ref=v.metadata["peak_amplitude"]*np.cos(2*np.pi*f*t+v.metadata["phase_rad"])
                     if v.metadata["mode"]=="sine": ref=v.metadata["peak_amplitude"]*np.sin(2*np.pi*f*t+v.metadata["phase_rad"])
@@ -645,6 +675,7 @@ class Studio(W.QMainWindow):
         if self.run_result is not None: self.render(); self.draw_comparison(); self.draw_filters(); self.draw_phasor()
     def closeEvent(self,event):
         self.edit_timer.stop(); self.phasor_timer.stop()
+        for timer in self.waveform_timers: timer.stop()
         if not self.closing:
             if not self.confirm(): event.ignore(); return
             self.closing=True; self.stop.set(); self.token+=1

@@ -9,3 +9,9 @@
 - Earliest invalidated phase: verification fixture generation, not clock specification. Do not relax the clock bound.
 - Repair: choose `t0=2**52`, still within the exact rational bound at 1 kHz; assert displayed float coordinates actually collapse before comparing exact integer frame validity and inverse reconstruction. Dependent full matrix required.
 - Actual previous screenshot review: artifact 15848890350 from revision e49d922b, dark 1024 and light 1440 images show clipped lower controls, low-contrast axes, misleading phase clutter and status saying running after completion. Correct via scrollable docks, compact advanced panel, display-only phase mask and final status; recapture all four theme/size combinations.
+
+## R7 closure desktop viewport repair
+
+- Observed failure: run 47352554629 Ubuntu 3.11 job 145108693306, three desktop cases. PyQtGraph's `clipToView=True` accessed `GraphicsLayoutWidget.autoRangeEnabled` during item parenting; completion slot aborted before instrument setup and status update.
+- Earliest invalidated phase: generation/integration of waveform view adapter. The scientific arrays and mixer numerical oracle were not invalidated.
+- Repair: remove the incompatible library option, use explicit viewport envelope with original sample restoration at zoom, debounced updates and a guarded completion slot. Keep all original UI assertions; add zoom oracle. Reverify complete matrix.

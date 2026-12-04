@@ -1,5 +1,5 @@
 """Transactional in-place virtualenv installation, with explicit crash recovery."""
-import argparse,hashlib,json,os,shutil,subprocess,sys
+import argparse,hashlib,json,os,shutil,subprocess,sys,re
 from pathlib import Path
 
 PROFILES={"core":".","studio":".[studio,export]","dev":".[studio,export,dev]"}
@@ -17,6 +17,7 @@ def validate_wheelhouse(path,profile):
         if not f.is_file() or f.is_symlink() or f.stat().st_size!=record["size"]: raise ValueError("wheel missing/size mismatch: "+name)
         with f.open("rb") as stream: h=hashlib.file_digest(stream,"sha256").hexdigest()
         if h!=record["sha256"]: raise ValueError("wheel hash mismatch: "+name)
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+",record["name"]) or not re.fullmatch(r"[A-Za-z0-9_.+!-]+",record["version"]): raise ValueError("invalid requirement metadata")
         rows.append(f'{record["name"]}=={record["version"]} --hash=sha256:{h}')
     lock=(path/"requirements.lock").read_text(encoding="utf-8").splitlines()
     if sorted(rows)!=sorted(lock) or len({s.split("==")[0] for s in rows})!=len(rows): raise ValueError("wheelhouse lock mismatch")
