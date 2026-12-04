@@ -1,11 +1,16 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aethersignal"
 version = "1.0.0rc1"
 description = "Offline scientific digital signal processing workstation"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Stamatis-Christos Saridakis"}]
+keywords = ["dsp", "signal-processing", "fft", "scientific-computing", "spectrogram", "filter-design", "offline"]
 requires-python = ">=3.11,<3.13"
 dependencies = ["numpy>=1.26,<3", "scipy>=1.15,<2", "jsonschema>=4.21,<5"]
 [project.optional-dependencies]

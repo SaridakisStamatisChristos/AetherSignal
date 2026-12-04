@@ -1,6 +1,6 @@
 # Dependency admission and distribution boundary
 
-This repository does not bundle third-party binaries, recordings, fonts or source. Dependencies are obtained separately via pip. No project license has been assigned: owner approval is required by the handoff.
+This repository does not bundle third-party binaries, recordings, fonts or source. Dependencies are obtained separately via pip. Original AetherSignal source and documentation are licensed under MIT; see LICENSE. Dependencies retain their own licenses.
 
 | Dependency | Upstream | License family (version-specific review outstanding) |
 |---|---|---|
@@ -28,4 +28,4 @@ Source: [CI artifact 15848890350](https://github.com/SaridakisStamatisChristos/A
 | Matplotlib | 3.11.2 | NOASSERTION SPDX; PSF classifier; 3 notice/license files detected |
 | Pillow | 13.0.0 | MIT-CMU |
 
-Each candidate's CI creates native hash locks, SPDX inventory and installed notice file hashes. These are not a blanket grant to redistribute Qt, FFmpeg or other binaries. Unasserted licenses and actual bundled binary/configuration obligations remain unresolved until reviewed. The repository has no owner-approved project license; the source-only candidate is not an authorized distribution release.
+Each candidate's CI creates native hash locks, SPDX inventory and installed notice file hashes. These are not a blanket grant to redistribute Qt, FFmpeg or other binaries. Unasserted licenses and actual bundled binary/configuration obligations remain unresolved until reviewed. The project MIT license does not authorize redistribution of third-party binary artifacts or independently qualify this candidate for release.

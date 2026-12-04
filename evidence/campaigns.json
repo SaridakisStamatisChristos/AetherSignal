@@ -45,6 +45,21 @@
       "artifact_id": 15848890350,
       "artifact_sha256": "8817d830f9670d4b35dbd41f2d61df0d2c838e5877eb05ed38b93b47b52e33d2",
       "qualification": "Observed predecessor four-job CI. Actual downloaded Ubuntu 3.11 artifact includes 150-frame MP4, 3 screenshots, core benchmarks, SPDX, installed notices and wheelhouse locks. Hosted runner is not reference machine. Visual findings recorded in failures.md."
+    },
+    "green_157": {
+      "revision": "c35f8f48360c22086503f4ba9b6b97200640c21d",
+      "run_id": 47355423329,
+      "conclusion": "success",
+      "jobs": [
+        145118527968,
+        145118528370,
+        145118528448,
+        145118528755
+      ],
+      "tests_passed_observed": 157,
+      "artifact_id": 15851317243,
+      "artifact_sha256": "80831ef5ef5b4223bfe3e60c62b505438181ab6c4667aae71c44982698c61bb6",
+      "qualification": "All four jobs green, 157 tests observed in each log; actual Ubuntu 3.11 archive inspected and 30 mapped test groups passed. Native visible-window, reference-machine and full original acceptance remain separate."
     }
   },
   "groups": [
@@ -69,6 +84,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -99,6 +118,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -130,6 +153,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -162,6 +189,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -194,6 +225,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -223,6 +258,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -253,6 +292,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -282,6 +325,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -311,6 +358,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -342,6 +393,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -371,6 +426,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -400,6 +459,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -429,6 +492,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -459,6 +526,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -488,6 +559,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -517,6 +592,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -545,6 +624,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -574,6 +657,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -604,6 +691,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -632,6 +723,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -663,6 +758,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -692,6 +791,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -721,6 +824,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -751,6 +858,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -780,6 +891,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -809,6 +924,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -842,6 +961,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -875,6 +998,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -907,6 +1034,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -923,7 +1054,7 @@
       "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
       "acceptance": "all 30 A–F groups VERIFIED or explicit user-accepted deviation (not silent pass), Windows/Ubuntu supported Python matrix green at candidate revision, no known critical numerical/data-loss defect; performance targets reported with measured results and deficits clearly marked.",
       "falsification": "re-run withheld fixtures and compare independent mathematical oracles; inspect tests for shared implementation, benchmark warm-cache substitution, skipped required jobs, UI-only claims. If any hard gate fails, retain pre-release status and repair; no automatic merge/release.",
-      "remaining": "Final revision all hard groups closed or owner-accepted deviation; human visual review, reference-machine qualification, license authorization and final independent assurance remain open.",
+      "remaining": "Final revision all hard groups closed or owner-accepted deviation; human visual review, reference-machine qualification, third-party redistribution review and final independent assurance remain open.",
       "candidate_revision": "CI checkout SHA in generated qualification.json",
       "evidence": [
         {
@@ -937,6 +1068,10 @@
         {
           "ref": "baseline_132",
           "scope": "Supporting predecessor evidence; latest code and added tests require new matrix."
+        },
+        {
+          "ref": "green_157",
+          "scope": "Four-job automated matrix and mapped test evidence on preceding code revision. Does not close remaining hard gates."
         }
       ],
       "test_selectors": [
@@ -960,6 +1095,8 @@
     "Pin exact previously observed GitHub Action SHAs and explicitly check out PR head for qualification.",
     "Qualification report records mapped test outcomes, file hashes and exact candidate checkout; no automatic promotion of hard gates based on test-name matching.",
     "Observed predecessor screenshots were reviewed and defects repaired; corrected screenshots require new review.",
-    "Original project license not authorized; no redistribution clearance inferred from installed package metadata."
+    "Original project license not authorized; no redistribution clearance inferred from installed package metadata.",
+    "Project MIT source license selected consistently with AetherControl/AetherOptics under user's README/license request. Source copyright matches sibling LICENSE. Third-party redistribution obligations remain separate.",
+    "Artwork: original analytic banner and architecture; computed gallery sourced from actual sealed CI array. Metadata build backend minimum raised to setuptools 77 for SPDX license expression."
   ]
 }
