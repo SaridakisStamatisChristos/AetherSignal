@@ -37,6 +37,6 @@ def sweep(project,param,values,cancel=None):
         matches=[n for n in d["nodes"] if n["id"]==node_id and field in n["params"]]
         if len(matches)!=1: raise ValidationError("unknown sweep parameter")
         matches[0]["params"][field]=value
-        try: results.append((value,Engine().run(Project.from_dict(d)),None))
+        try: results.append((value,Engine().run(project.edited(d)),None))
         except (ValueError,RuntimeError) as e: results.append((value,None,str(e)))
     return results

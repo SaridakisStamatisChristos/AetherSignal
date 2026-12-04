@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import numpy as np
 from scipy import fft as sf, signal as sp
-from .types import readonly, admit, ValidationError
+from .types import readonly, admit, ValidationError, freeze
 
 @dataclass(frozen=True, eq=False)
 class Spectrum:
@@ -12,6 +12,8 @@ class Spectrum:
     scale: str
     metadata: dict
     units: tuple
+    def __post_init__(self):
+        object.__setattr__(self,"metadata",freeze(self.metadata))
     @property
     def validity(self): return self.values>0
     @property
@@ -38,7 +40,7 @@ def _fft(s,window,nfft,sides,detrend,shift):
     f=(sf.rfftfreq if one else sf.fftfreq)(m,1/fs)
     if shift: X=sf.fftshift(X,axes=-1); f=sf.fftshift(f)
     gain=float(w.sum()); U=float(np.dot(w,w))
-    meta={"n":n,"nfft":m,"window":w.tolist(),"coherent_gain":gain/n,"window_power":U,
+    meta={"n":n,"nfft":m,"window":window if isinstance(window,(str,tuple)) else w.tolist(),"coherent_gain":gain/n,"window_power":U,
           "enbw_hz":fs*U/gain**2 if gain else None,"bin_hz":fs/m,"duration_s":n/fs,
           "sides":"one" if one else "two","shift":shift,"detrend":detrend}
     factor=np.ones(f.size)

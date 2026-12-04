@@ -8,7 +8,7 @@ from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnav
 from .core.spectrum import Spectrum
 from .core.timefreq import TimeFrequency
 from .core.filters import FilterSpec
-from .project import canonical, atomic_write, strict_json
+from .project import canonical, atomic_write, strict_json, bounded_npy
 
 def sha(path):
     h=hashlib.sha256()
@@ -41,10 +41,10 @@ def load_signal(path):
             if int(np.prod(shape))*dtype.itemsize>infos[[x.filename for x in infos].index("data.npy")].file_size: raise ValidationError("truncated array")
         with z.open("metadata.npy") as f:
             if z.getinfo("metadata.npy").file_size>2**20: raise ResourceLimit("metadata size")
-            meta_arr=np.load(io.BytesIO(f.read()),allow_pickle=False)
+            meta_arr=bounded_npy(f.read(),2**20)
             if meta_arr.dtype!=np.uint8 or meta_arr.ndim!=1: raise ValidationError("invalid metadata")
             meta=strict_json(meta_arr.tobytes())
-        with z.open("data.npy") as f: a=np.load(io.BytesIO(f.read()),allow_pickle=False)
+        with z.open("data.npy") as f: a=bounded_npy(f.read())
     if list(a.shape)!=meta["shape"] or a.dtype.str!=meta["dtype"]: raise ValidationError("metadata mismatch")
     return Signal(a,_clock(meta),tuple(meta["units"]),tuple(meta["channels"]))
 
@@ -177,6 +177,7 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
                 fig=_figure(run)
                 for fmt in sorted(set(formats)&{"svg","png"}):
                     fig.savefig(temp/("figure."+fmt),format=fmt,metadata={"Date":None} if fmt=="svg" else {"Software":"AetherSignal"})
+        if run.project is not None: run.project.save(temp/"project.asig")
         manifest={**run.manifest,"outputs":index,"files":{f.name:sha(f) for f in sorted(temp.iterdir())}}
         (temp/"run.json").write_bytes(canonical(manifest))
         os.rename(temp,path)
@@ -195,7 +196,7 @@ def inspect_run(path):
 def restore_run(path):
     from .engine import Engine
     from .project import Project
-    m=inspect_run(path); run=Engine().run(Project.from_dict(m["project"]))
+    m=inspect_run(path); p=Path(path)/"project.asig"; run=Engine().run(Project.load(p) if p.exists() else Project.from_dict(m["project"]))
     if run.manifest["node_hashes"]!=m["node_hashes"]: raise ValidationError("replay does not match stored numerical snapshot")
     return run
 

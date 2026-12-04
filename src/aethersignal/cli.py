@@ -20,6 +20,7 @@ def parser():
     q=s.add_parser("inspect"); q.add_argument("run"); q.add_argument("--json",action="store_true")
     q=s.add_parser("export"); q.add_argument("run"); q.add_argument("--format",required=True); q.add_argument("--out",required=True)
     q=s.add_parser("render"); q.add_argument("run"); q.add_argument("--scene",default="chirp"); q.add_argument("--duration",type=float,default=5); q.add_argument("--fps",type=int,default=30); q.add_argument("--size",default="1920x1080"); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true")
+    q=s.add_parser("import"); q.add_argument("input"); q.add_argument("--format",choices=["wav","csv","npz"],required=True); q.add_argument("--out",required=True); q.add_argument("--overwrite",action="store_true")
     q=s.add_parser("verify"); q.add_argument("--suite",choices=["smoke","science","full"],default="smoke"); q.add_argument("--out",required=True)
     return p
 def main(argv=None):
@@ -35,12 +36,16 @@ def main(argv=None):
             else:
                 if a.id not in c: raise ValidationError("unknown example")
                 c[a.id].save(a.out,a.overwrite); result={"project":a.out}
+        elif a.cmd=="import":
+            from .export import read_wav,read_csv,load_signal
+            s={"wav":read_wav,"csv":read_csv,"npz":load_signal}[a.format](a.input)
+            Project.from_signal(s,Path(a.input).stem).save(a.out,a.overwrite); result={"project":a.out,"samples":s.n}
         elif a.cmd in ("validate","run","sweep"):
             p=Project.load(a.project)
             if a.cmd=="validate": Engine().validate(p); result={"valid":True,"hash":p.hash}
             elif a.cmd=="run":
                 if a.seed is not None:
-                    d=p.document; d["root_seed"]=a.seed; p=Project.from_dict(d)
+                    d=p.document; d["root_seed"]=a.seed; p=p.edited(d)
                 run=Engine().run(p); run.export(a.out); result={"run_id":run.run_id,"out":a.out}
             else:
                 vals=[json.loads(x) for x in a.values.split(",")]; runs=sweep(p,a.param,vals)
@@ -68,10 +73,10 @@ def main(argv=None):
             from .project import atomic_write
             atomic_write(a.out,canonical(result)); print(json.dumps(result)); return 0 if proc.returncode==0 else 6
         print(json.dumps(result,ensure_ascii=False,allow_nan=False)); return 0
-    except (ResourceLimit,Cancelled) as e: code=5
-    except NumericalError as e: code=3
-    except (OSError,ImportError,CapabilityUnavailable) as e: code=4
-    except (ValidationError,ValueError,KeyError,TypeError) as e: code=2
-    except RuntimeError as e: code=3
+    except (ResourceLimit,Cancelled) as e: code=5; message=str(e)
+    except NumericalError as e: code=3; message=str(e)
+    except (OSError,ImportError,CapabilityUnavailable) as e: code=4; message=str(e)
+    except (ValidationError,ValueError,KeyError,TypeError) as e: code=2; message=str(e)
+    except RuntimeError as e: code=3; message=str(e)
     # Exception variable is cleared at the end of each except suite.
-    print(json.dumps({"error":"operation failed","code":code}),file=sys.stderr); return code
+    print(json.dumps({"error":message,"code":code}),file=sys.stderr); return code

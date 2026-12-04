@@ -7,7 +7,7 @@ import numpy as np
 import scipy
 from .project import Project, digest
 from .core import generators as gen, spectrum as spec, filters, resampling, modulation, timefreq, correlation
-from .core.types import Clock, Signal, ValidationError, ResourceLimit, Cancelled, MAX_BYTES, add, multiply, rational
+from .core.types import Clock, Signal, ValidationError, ResourceLimit, Cancelled, MAX_BYTES, add, multiply, rational, freeze, conversion, admit
 
 def clock(value):
     if not isinstance(value,dict) or set(value)-{"num","den","t0"} or "num" not in value: raise ValidationError("invalid clock")
@@ -51,8 +51,13 @@ def _symbols(p,i,seed,node):
         if type(count) is not int or not 1<=count<=2**20: raise ResourceLimit("bit count")
         bits=gen.rng_for(seed,node+"/bits").integers(0,2,count)
     return modulation.symbol_experiment(bits,seed=seed,node_id=node+"/noise",**p)
-def _symbol_params(count=4096,bits=None,scheme="qpsk",samples_per_symbol=4,ebn0_db=None): pass
+def _symbol_params(count=4096,bits=None,scheme="qpsk",samples_per_symbol=4,ebn0_db=None):
+    """Parameter signature for the symbol node."""
+    return dict(count=count,bits=bits,scheme=scheme,samples_per_symbol=samples_per_symbol,ebn0_db=ebn0_db)
 register("symbols",{},"symbols",_symbols,_symbol_params)
+def _sample_params(asset): return asset
+register("samples",{},"signal",None,_sample_params)
+register("pass",{"in":"signal"},"signal",lambda p,i,s,n:i["in"],lambda s:s,("s",))
 
 def compile_project(project):
     d=project.document; nodes={n["id"]:n for n in d["nodes"]}
@@ -77,6 +82,43 @@ def compile_project(project):
         if set(incoming[k])!=set(REGISTRY[n["kind"]][0]): raise ValidationError("missing input: "+k)
     try: order=list(TopologicalSorter({k:sorted(deps[k]) for k in sorted(nodes)}).static_order())
     except CycleError as exc: raise ValidationError("graph cycle") from exc
+    # Metadata-only clock/length propagation prior to numerical allocation.
+    meta={}
+    assets={a["id"]:a for a in d.get("assets",[])}
+    for k in order:
+        node=nodes[k]; kind=node["kind"]; p=node["params"]; ins={port:meta[a] for port,a in incoming[k].items()}
+        if kind=="samples":
+            if p["asset"] not in assets: raise ValidationError("unknown asset: "+str(p["asset"]))
+            a=assets[p["asset"]]; meta[k]=(clock(a["clock"]),a["shape"][1],tuple(a["units"]),a["shape"][0])
+        elif "clock" in REGISTRY[kind][4]:
+            c=clock(p["fs"]); n=p["n"]; admit(1,n,arrays=4); meta[k]=(c,n,(p.get("unit","1"),),1)
+            if kind in ("tone","waveform") and abs(p["frequency_hz"])>float(c.rate)/2 and not p.get("allow_alias",False): raise ValidationError("above Nyquist: "+k)
+        elif kind in ("fir","iir","notch"):
+            rate=rational(p["fs"])
+            if rate<=0: raise ValidationError("invalid filter clock: "+k)
+            meta[k]=rate
+        elif kind in ("add","multiply","convolution","correlation"):
+            x,y=ins["x"],ins["y"]
+            if x[0]!=y[0]: raise ValidationError("incompatible clock at "+k+"; insert explicit resampling")
+            if x[3]!=y[3] or kind in ("add","multiply") and x[1]!=y[1]: raise ValidationError("incompatible signal dimensions: "+k)
+            if kind=="add":
+                for a,b in zip(x[2],y[2]): conversion(b,a)
+            units=tuple(b if a=="1" else a if b=="1" else a+"*"+b for a,b in zip(x[2],y[2])) if kind=="multiply" else x[2]
+            meta[k]=(x[0],x[1],units,x[3]) if kind in ("add","multiply") else None
+        elif kind=="apply":
+            x=ins["in"]
+            if x[0].rate!=ins["filter"]: raise ValidationError("filter clock mismatch at "+k)
+            meta[k]=x
+        elif kind in ("resample","decimate_naive"):
+            x=ins["in"]; up=p.get("up",1); down=p["down"]
+            if type(up) is not int or type(down) is not int or min(up,down)<1: raise ValidationError("invalid resampling ratio")
+            n=(x[1]*up+down-1)//down; admit(x[3],n,arrays=4)
+            meta[k]=(x[0].converted(up,down),n,x[2],x[3])
+        elif kind=="frequency":
+            x=ins["in"]; admit(x[3],x[1]-1); meta[k]=(x[0],x[1]-1,("Hz",)*x[3],x[3])
+        elif kind in ("stft","istft","delay","pass","am","fm","envelope","analytic"):
+            meta[k]=ins["in"]
+        else: meta[k]=None
     selected=[]
     for o in d["outputs"]:
         if not o.endswith(".out") or o[:-4] not in nodes: raise ValidationError("unknown output")
@@ -108,6 +150,7 @@ class RunResult:
     run_id:str
     outputs:dict
     manifest:dict
+    project:Project | None = None
     def export(self,path,formats=("npz","csv"),overwrite=False):
         from .export import export_run
         return export_run(self,path,formats,overwrite)
@@ -119,7 +162,9 @@ class Engine:
         for index,k in enumerate(order):
             if cancel and cancel(): raise Cancelled("run cancelled")
             n=nodes[k]; fn=REGISTRY[n["kind"]][2]
-            try: value=fn(n["params"],{p:cache[a] for p,a in incoming[k].items()},d["root_seed"],k)
+            try:
+                value=project.asset(n["params"]["asset"]) if n["kind"]=="samples" else fn(n["params"],{p:cache[a] for p,a in incoming[k].items()},d["root_seed"],k)
+                value=freeze(value)
             except (TypeError,ValueError,OverflowError,KeyError) as exc: raise ValidationError(f"node {k}: {exc}") from exc
             used+=_bytes(value)
             if used>MAX_BYTES: raise ResourceLimit("graph retained array budget")
@@ -128,4 +173,4 @@ class Engine:
         if cancel and cancel(): raise Cancelled("run cancelled")
         meta={"schema":"aethersignal.run/1.0","project":d,"project_hash":project.hash,"root_seed":d["root_seed"],"numpy":np.__version__,"scipy":scipy.__version__,"platform":platform.platform(),"workers":1,"backend":"cpu","node_hashes":hashes,"status":"complete"}
         run_id=digest(meta); meta["run_id"]=run_id
-        return RunResult(run_id,MappingProxyType({k+".out":cache[k] for k in selected}),meta)
+        return RunResult(run_id,MappingProxyType({k+".out":cache[k] for k in selected}),freeze(meta),project)

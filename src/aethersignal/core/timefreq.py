@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import numpy as np
 from scipy.signal import ShortTimeFFT
-from .types import Signal, readonly, ValidationError, ResourceLimit, MAX_BYTES
+from .types import Signal, readonly, ValidationError, ResourceLimit, MAX_BYTES, freeze
 from .spectrum import window_array
 
 @dataclass(frozen=True,eq=False)
@@ -13,6 +13,8 @@ class TimeFrequency:
     power: np.ndarray
     frame_metadata: dict
     original: Signal
+    def __post_init__(self):
+        object.__setattr__(self,"frame_metadata",freeze(self.frame_metadata))
     @property
     def valid_mask(self):
         m=self.frame_metadata

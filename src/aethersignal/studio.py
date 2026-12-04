@@ -47,7 +47,7 @@ class Studio(W.QMainWindow):
         for k,v in self.examples.items(): self.library.addItem(v.document["title"],k)
         self.library.setCurrentIndex(self.library.findData(self.project.document["project_id"]))
         l.addWidget(self.library); b=W.QPushButton("Load experiment"); b.clicked.connect(self.load_example); l.addWidget(b)
-        l.addWidget(W.QLabel("NODE PALETTE")); self.palette=W.QComboBox(); self.palette.addItems(sorted(REGISTRY)); l.addWidget(self.palette)
+        l.addWidget(W.QLabel("NODE PALETTE")); self.palette=W.QComboBox(); self.palette.addItems(sorted(k for k in REGISTRY if k!="samples")); l.addWidget(self.palette)
         b=W.QPushButton("Add node"); b.clicked.connect(self.add_node); l.addWidget(b)
         self.nodes=W.QListWidget(); self.nodes.currentTextChanged.connect(self.inspect_node); l.addWidget(self.nodes)
         b=W.QPushButton("Delete selected node"); b.clicked.connect(self.delete_node); l.addWidget(b)
@@ -129,8 +129,8 @@ class Studio(W.QMainWindow):
     def apply_params(self):
         try:
             from .project import strict_json
-            d=self.project.document; n=next(n for n in d["nodes"] if n["id"]==self.selected()); n["params"]=strict_json(self.params.toPlainText().encode()); p=Project.from_dict(d)
-            Engine().validate(p); self.change(p)
+            d=self.project.document; n=next(n for n in d["nodes"] if n["id"]==self.selected()); n["params"]=strict_json(self.params.toPlainText().encode()); p=self.project.edited(d)
+            self.change(p)
         except Exception as e: self.error(e)
     def ports(self,id):
         self.port.clear()
@@ -144,19 +144,27 @@ class Studio(W.QMainWindow):
         defaults={"n":8000,"frequency_hz":440,"f0":100,"f1":1000,"taps":101,"cutoff_hz":1000,"fs":8000,"family":"butter","order":4,"btype":"lowpass","q":30,"up":1,"down":2,"fc":1000,"deviation":100,"samples":17}
         params={k:(defaults.get(k,0) if v.default is inspect.Parameter.empty else v.default) for k,v in inspect.signature(sig).parameters.items() if k not in excluded}
         if "clock" in excluded: params["fs"]={"num":8000,"den":1}
-        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params}); self.change(Project.from_dict(d)); self.nodes.setCurrentRow(self.nodes.count()-1)
+        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params}); self.change(self.project.edited(d)); self.nodes.setCurrentRow(self.nodes.count()-1)
     def delete_node(self):
         d=self.project.document; id=self.selected()
         if len(d["nodes"])<=1: return self.error("At least one node required")
         d["nodes"]=[n for n in d["nodes"] if n["id"]!=id]
         d["edges"]=[e for e in d["edges"] if all(not e[k].startswith(id+".") for k in ("source","target"))]
         d["outputs"]=[o for o in d["outputs"] if o!=id+".out"] or [d["nodes"][0]["id"]+".out"]
-        self.change(Project.from_dict(d))
+        self.change(self.project.edited(d))
     def connect_nodes(self):
         d=self.project.document; a,b,p=self.src.currentText(),self.dst.currentText(),self.port.currentText()
         try:
             nodes={n["id"]:n for n in d["nodes"]}; ports=REGISTRY[nodes[b]["kind"]][0]
             if a==b or p not in ports or REGISTRY[nodes[a]["kind"]][1]!=ports[p]: raise ValidationError("incompatible typed ports")
+            # Refuse known incompatible source clocks without inserting conversion.
+            if "fs" in nodes[a]["params"] and isinstance(nodes[a]["params"]["fs"],dict):
+                from .engine import clock
+                ca=clock(nodes[a]["params"]["fs"])
+                for other in d["edges"]:
+                    if other["target"].startswith(b+"."):
+                        op=nodes[other["source"].split(".")[0]]["params"].get("fs")
+                        if isinstance(op,dict) and clock(op)!=ca: raise ValidationError("incompatible sample clocks; insert resampler")
             e={"source":a+".out","target":b+"."+p}
             if any(x["target"]==e["target"] for x in d["edges"]): raise ValidationError("input already connected")
             d["edges"].append(e)
@@ -164,19 +172,19 @@ class Studio(W.QMainWindow):
             deps={n:set() for n in nodes}
             for x in d["edges"]: deps[x["target"].split(".")[0]].add(x["source"].split(".")[0])
             list(TopologicalSorter(deps).static_order())
-            self.change(Project.from_dict(d))
+            self.change(self.project.edited(d))
         except Exception as e: self.error(e)
     def remove_edge(self):
         row=self.edges.currentRow()
         if row>=0:
-            d=self.project.document; d["edges"].pop(row); self.change(Project.from_dict(d))
+            d=self.project.document; d["edges"].pop(row); self.change(self.project.edited(d))
     def toggle_output(self):
         d=self.project.document; o=self.selected()+".out"
         if o in d["outputs"]:
             if len(d["outputs"])==1: return self.error("At least one output required")
             d["outputs"].remove(o)
         else: d["outputs"].append(o)
-        self.change(Project.from_dict(d))
+        self.change(self.project.edited(d))
     def run(self):
         self.stop.set(); self.stop=threading.Event(); stop=self.stop; self.token+=1; token=self.token; p=self.project
         self.progressbar.setValue(0)

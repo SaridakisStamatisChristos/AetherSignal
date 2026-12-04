@@ -18,9 +18,16 @@ class CapabilityUnavailable(RuntimeError): pass
 def rational(value):
     if isinstance(value, dict):
         if set(value) != {"num", "den"}: raise ValidationError("invalid rational fields")
-        value = Fraction(int(value["num"]), int(value["den"]))
+        def integer(v):
+            if type(v) is int: return v
+            if isinstance(v,str) and v and (v.isdecimal() or v[0]=="-" and v[1:].isdecimal()): return int(v)
+            raise ValidationError("rational components must be integers")
+        try: value = Fraction(integer(value["num"]), integer(value["den"]))
+        except ZeroDivisionError as exc: raise ValidationError("zero denominator") from exc
     elif isinstance(value, float):
+        if not np.isfinite(value): raise ValidationError("nonfinite rational")
         value = Fraction(str(value))
+    elif isinstance(value,bool): raise ValidationError("boolean is not a rational")
     else:
         value = Fraction(value)
     if max(abs(value.numerator), value.denominator) >= 2**63:
@@ -124,3 +131,16 @@ def add(x,y):
 def multiply(x,y):
     aligned(x,y)
     return x.replace(x.data*y.data, units=tuple(b if a=="1" else a if b=="1" else f"{a}*{b}" for a,b in zip(x.units,y.units)))
+
+class FrozenDict(dict):
+    """JSON-compatible immutable metadata."""
+    def _blocked(self,*a,**k): raise TypeError("immutable metadata")
+    __setitem__=__delitem__=clear=pop=popitem=setdefault=update=__ior__=_blocked
+
+def freeze(x):
+    if isinstance(x,np.ma.MaskedArray):
+        return np.ma.array(readonly(np.asarray(x)),mask=readonly(np.ma.getmaskarray(x)),copy=False)
+    if isinstance(x,np.ndarray): return readonly(x)
+    if isinstance(x,dict): return FrozenDict({k:freeze(v) for k,v in x.items()})
+    if isinstance(x,(tuple,list)): return tuple(freeze(v) for v in x)
+    return x
