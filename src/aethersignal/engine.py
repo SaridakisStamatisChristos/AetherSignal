@@ -32,6 +32,7 @@ for name,fn in [("tone",gen.tone),("constant",gen.constant),("waveform",gen.wave
     register(name,{},"signal",source(fn),fn,("clock","seed","node_id"))
 for name,fn,typ in [("spectrum",spec.spectrum,"spectrum"),("welch",spec.welch,"spectrum"),("resample",resampling.resample,"signal"),("decimate_naive",resampling.decimate_naive,"signal"),("am",modulation.am,"signal"),("fm",modulation.fm,"signal"),("envelope",modulation.envelope,"signal"),("analytic",modulation.analytic,"signal"),("frequency",modulation.instantaneous_frequency,"signal"),("frequency_measurement",modulation.frequency_measurement,"metrics"),("stft",timefreq.stft,"timefreq"),("metrics",correlation.metrics,"metrics")]:
     register(name,{"in":"signal"},typ,unary(fn),fn,("s",))
+register("ridge",{"in":"timefreq"},"metrics",unary(timefreq.ridge),timefreq.ridge,("result",))
 register("istft",{"in":"timefreq"},"signal",unary(timefreq.istft),timefreq.istft,("result",))
 for name,fn in [("add",add),("multiply",multiply)]:
     register(name,{"x":"signal","y":"signal"},"signal",binary(fn),fn,("x","y"))

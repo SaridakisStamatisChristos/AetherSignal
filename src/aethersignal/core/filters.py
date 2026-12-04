@@ -123,7 +123,7 @@ def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None,state=None)
     if mode=="zero_phase":
         effective_pad=padlen if padlen is not None else (3*len(a) if f.kind=="fir" else 3*(2*len(a)+1-min(np.count_nonzero(a[:,2]==0),np.count_nonzero(a[:,5]==0))))
         if padtype is None: effective_pad=0
-    info={"operation":"filter","realization":f.kind,"label":f.label,"mode":mode,"initial":initial,"padtype":padtype,"padlen":int(effective_pad),"transient_samples":min(s.n,transient),"transient_exact":exact,"max_pole_radius":f.max_pole_radius,"effective_magnitude":"abs(H)^2" if mode=="zero_phase" else "abs(H)"}
+    info={"operation":"filter","realization":f.kind,"label":f.label,"mode":mode,"initial":initial,"padtype":padtype,"padlen":int(effective_pad),"transient_samples":min(s.n,transient),"transient_exact":exact,"interior_start":min(s.n,max(effective_pad,transient)) if mode=="zero_phase" else min(s.n,transient) if initial=="zero" else 0,"interior_end_exclusive":max(0,s.n-max(effective_pad,transient)) if mode=="zero_phase" else s.n,"interior_is_estimate":mode=="zero_phase" or not exact,"max_pole_radius":f.max_pole_radius,"effective_magnitude":"abs(H)^2" if mode=="zero_phase" else "abs(H)"}
     return s.replace(y,metadata={**s.metadata,"filter":info})
 
 def manual_fir(coefficients,fs):
@@ -137,3 +137,9 @@ def impulse_step(f,n=1024):
     from .types import Clock
     c=Clock(f.fs.numerator,f.fs.denominator)
     return {"impulse":apply(impulse(c,n),f).data,"step":apply(constant(c,n),f).data,"time_s":np.arange(n)/float(f.fs)}
+
+def compare_filters(a,b,frequency_hz=None,mode="causal"):
+    if a.fs!=b.fs: raise ClockMismatch("filter comparison requires common sample rate")
+    first=response(a,frequency_hz,mode)
+    second=response(b,first["frequency_hz"],mode)
+    return {"frequency_hz":first["frequency_hz"],"first":first["response"],"second":second["response"],"mode":mode,"fs":str(a.fs),"first_label":a.label,"second_label":b.label}

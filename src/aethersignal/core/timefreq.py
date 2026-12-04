@@ -48,3 +48,10 @@ def istft(result):
     if not tr.invertible: raise ValidationError("noninvertible STFT")
     y=tr.istft(result.coefficients,k0=0,k1=m["n"],f_axis=-2,t_axis=-1)
     return result.original.replace(y)
+
+def ridge(result,channel=0,interior_only=True):
+    """Dominant stored frequency bin per frame; no interpolation."""
+    if type(channel) is not int or not 0<=channel<result.power.shape[0]: raise ValidationError("invalid ridge channel")
+    p=result.power[channel]; k=np.argmax(p,axis=0); peak=p[k,np.arange(p.shape[1])]
+    valid=(peak>0)&(result.valid_mask if interior_only else True)
+    return {"time_s":result.time_s,"frequency_hz":np.ma.array(result.frequency_hz[k],mask=~valid),"density":np.ma.array(peak,mask=~valid)}

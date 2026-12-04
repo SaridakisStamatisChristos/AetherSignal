@@ -2,8 +2,8 @@
 import inspect
 from .core.types import ValidationError
 
-INTEGER={"n","nfft","length","hop","segment","taps","order","up","down","index","width","harmonics","count","samples_per_symbol","samples","padlen"}
-BOOLEAN={"allow_alias","bandlimited","step","shift","suppressed","allow_overmodulation"}
+INTEGER={"n","nfft","length","hop","segment","taps","order","up","down","index","width","harmonics","count","samples_per_symbol","samples","padlen","channel"}
+BOOLEAN={"allow_alias","bandlimited","step","shift","suppressed","allow_overmodulation","interior_only"}
 NUMBER={"frequency_hz","amplitude","phase_rad","f0","f1","sigma","mean","fc","mu","carrier","phase","deviation","q","rp","rs","ebn0_db","bandwidth_hz"}
 def node_schema(kind):
     from .engine import REGISTRY

@@ -18,12 +18,17 @@ def _message(s,fc):
     if not np.isfinite(fc) or not 0<fc<fs/2: raise ValidationError("carrier outside (0, Nyquist)")
     return fs
 
-def am(s,fc,mu=.5,carrier=1.,phase=0.,suppressed=False,allow_overmodulation=False):
+def am(s,fc,mu=.5,carrier=1.,phase=0.,suppressed=False,allow_overmodulation=False,bandwidth_hz=None,allow_alias=False):
     fs=_message(s,fc)
     if not np.all(np.isfinite([mu,carrier,phase])) or mu<0 or (mu>1 and not allow_overmodulation):
         raise ValidationError("invalid modulation index")
-    m=s.data if suppressed else 1+mu*s.data
-    return s.replace(carrier*m*np.cos(2*np.pi*fc/fs*np.arange(s.n)+phase),metadata={**s.metadata,"modulation":{"type":"dsb-sc" if suppressed else "am","carrier_hz":float(fc),"mu":float(mu),"carrier_amplitude":float(carrier),"phase_rad":float(phase),"overmodulated":bool(mu>1),"envelope_recovery":"requires spectral separation and no overmodulation"}})
+    if bandwidth_hz is None and s.metadata.get("generator")=="tone": bandwidth_hz=abs(s.metadata["frequency_hz"])
+    if bandwidth_hz is not None and (not np.isfinite(bandwidth_hz) or bandwidth_hz<0): raise ValidationError("invalid declared message bandwidth")
+    alias=bandwidth_hz is not None and fc+bandwidth_hz>=fs/2
+    separated=bandwidth_hz is not None and bandwidth_hz<fc and not alias
+    if alias and not allow_alias: raise ValidationError("AM upper sideband reaches Nyquist; explicit alias mode required")
+    m=mu*s.data if suppressed else 1+mu*s.data
+    return s.replace(carrier*m*np.cos(2*np.pi*fc/fs*np.arange(s.n)+phase),metadata={**s.metadata,"modulation":{"type":"dsb-sc" if suppressed else "am","carrier_hz":float(fc),"mu":float(mu),"carrier_amplitude":float(carrier),"phase_rad":float(phase),"overmodulated":bool(mu>1),"bandwidth_hz":bandwidth_hz,"alias_risk":bool(alias) if bandwidth_hz is not None else None,"spectrally_separated":bool(separated) if bandwidth_hz is not None else None,"envelope_recovery":"requires spectral separation and no overmodulation"}})
 
 def coherent_demod(s,fc,lowpass,phase=0.):
     from .filters import apply
