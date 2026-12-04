@@ -35,7 +35,7 @@ for name,fn,typ in [("spectrum",spec.spectrum,"spectrum"),("welch",spec.welch,"s
 register("istft",{"in":"timefreq"},"signal",unary(timefreq.istft),timefreq.istft,("result",))
 for name,fn in [("add",add),("multiply",multiply)]:
     register(name,{"x":"signal","y":"signal"},"signal",binary(fn),fn,("x","y"))
-for name,fn in [("fir",filters.design_fir),("iir",filters.design_iir),("notch",filters.notch)]:
+for name,fn in [("fir",filters.design_fir),("iir",filters.design_iir),("notch",filters.notch),("manual_fir",filters.manual_fir),("manual_sos",filters.manual_sos)]:
     register(name,{},"filter",design(fn),fn)
 register("apply",{"in":"signal","filter":"filter"},"signal",binary(filters.apply,"in","filter"),filters.apply,("s","f"))
 register("coherent_demod",{"in":"signal","filter":"filter"},"signal",binary(modulation.coherent_demod,"in","filter"),modulation.coherent_demod,("s","lowpass"))
@@ -95,7 +95,7 @@ def compile_project(project):
         elif "clock" in REGISTRY[kind][4]:
             c=clock(p["fs"]); n=p["n"]; admit(1,n,arrays=4); meta[k]=(c,n,(p.get("unit","1"),),1)
             if kind in ("tone","waveform") and abs(p["frequency_hz"])>float(c.rate)/2 and not p.get("allow_alias",False): raise ValidationError("above Nyquist: "+k)
-        elif kind in ("fir","iir","notch"):
+        elif kind in ("fir","iir","notch","manual_fir","manual_sos"):
             rate=rational(p["fs"])
             if rate<=0: raise ValidationError("invalid filter clock: "+k)
             meta[k]=rate

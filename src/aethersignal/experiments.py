@@ -42,3 +42,42 @@ def sweep(project,param,values,cancel=None):
         try: results.append((value,Engine().run(project.edited(d)),None))
         except (ValueError,RuntimeError) as e: results.append((value,None,str(e)))
     return results
+
+def measurements(run):
+    """Report values derived from the completed experiment snapshot."""
+    import numpy as np
+    from .core.spectrum import spectral_metrics
+    from .core.correlation import estimate_delay
+    from .core.types import Signal
+    from .core.spectrum import Spectrum
+    from .core.timefreq import TimeFrequency
+    from .core.filters import FilterSpec
+    from .core.modulation import frequency_measurement
+    from .project import canonical
+    rows={}
+    for id,v in run.outputs.items():
+        if isinstance(v,Signal):
+            rows[id]={"samples":v.n,"sample_rate_hz":float(v.clock.rate),"rms":float(np.sqrt(np.mean(abs(v.data)**2)))}
+            if v.metadata.get("generator")=="tone": rows[id]["folded_hz"]=v.metadata["folded_hz"]
+        elif isinstance(v,Spectrum): rows[id]={"channels":spectral_metrics(v),"enbw_hz":v.metadata["enbw_hz"],"bin_hz":v.metadata["bin_hz"]}
+        elif isinstance(v,FilterSpec): rows[id]={"max_pole_radius":v.max_pole_radius,"delay_samples":v.delay_samples}
+        elif isinstance(v,TimeFrequency): rows[id]={"frames":len(v.time_s),"valid_frames":int(v.valid_mask.sum()),"invertible":v.frame_metadata["invertible"]}
+        elif isinstance(v,dict) and "ber" in v: rows[id]={k:v[k] for k in ("bits","errors","ber","ser","evm")}
+        elif isinstance(v,tuple):
+            lag,data=v; a=np.ma.asarray(abs(data[0]))
+            rows[id]={"peak_lag_samples":int(lag[int(a.argmax())]) if a.count() and a.max()>0 else None}
+    return rows
+
+EXPLANATIONS={
+"aliasing":"Sampling at 1500 Hz folds a 1000 Hz tone to 500 Hz; changing the clock changes the fold.",
+"fourier":"The coherent-bin amplitude convention recovers peak, not RMS, sinusoidal amplitude.",
+"leakage":"A Hann window lowers sidelobes at the cost of a wider main lobe; padding changes bin spacing, not observation duration.",
+"noise-welch":"Welch averages linear segment densities. Overlapping segments are not independent replicates.",
+"fir":"The symmetric 101-tap FIR has a 50-sample causal delay and a half-amplitude cutoff.",
+"notch":"Stable SOS attenuate 50 Hz interference; causal startup transients remain in the data.",
+"resampling":"Centered polyphase anti-alias filtering is offline; naive decimation intentionally folds out-of-band frequencies.",
+"correlation":"Positive lag means the first signal is delayed relative to the second.",
+"am":"For a spectrally separated message with modulation index at most one, the analytic envelope follows the message.",
+"fm":"Phase increments use the left endpoint; discriminator samples correspond to interval starts.",
+"chirp-stft":"Window length controls time/frequency localization; inversion uses complex coefficients, not displayed power.",
+"qpsk":"Ideal Gray-coded symbols with rectangular pulses and seeded AWGN; no physical synchronization or RF hardware."}

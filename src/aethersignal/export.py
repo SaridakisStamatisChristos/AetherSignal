@@ -81,12 +81,13 @@ def read_csv(path):
 def read_wav(path,normalized=True):
     if Path(path).stat().st_size>256*2**20: raise ResourceLimit("WAV size")
     fs,a=wavfile.read(path); a=np.asarray(a)
+    source_dtype=a.dtype.str; container_bits=a.dtype.itemsize*8
     if a.ndim==1: a=a[:,None]
     if a.ndim!=2: raise ValidationError("invalid WAV rank")
     admit(a.shape[1],a.shape[0],arrays=3)
     if normalized and a.dtype.kind=="u": a=(a.astype(float)-2**(8*a.dtype.itemsize-1))/2**(8*a.dtype.itemsize-1)
     elif normalized and a.dtype.kind=="i": a=a.astype(float)/2**(8*a.dtype.itemsize-1)
-    return Signal(a.T,Clock(int(fs)),("1" if normalized or a.dtype.kind=="f" else "count",))
+    return Signal(a.T,Clock(int(fs)),("1" if normalized or a.dtype.kind=="f" else "count",),metadata={"wav":{"source_dtype":source_dtype,"container_bits":container_bits,"mode":"normalized" if normalized else "count","source_sha256":sha(path)}})
 
 def write_wav(s,path,mode="float32",clip=False,overwrite=False):
     if np.iscomplexobj(s.data) or s.clock.den!=1 or s.clock.num>2**31-1 or any(u!="1" for u in s.units):
@@ -168,7 +169,9 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
                 if isinstance(value,Signal): save_signal(value,f)
                 else: np.savez(f,**arrays)
                 entry["artifacts"]["npz"]=f.name
-            if "npy" in formats:
+            if "npy" in formats and isinstance(value,Signal):
+                f=temp/(stem+".npy"); write_npy(value,f); entry["artifacts"]["npy"]=f.name
+            elif "npy" in formats:
                 for k,v in arrays.items():
                     f=temp/(stem+"_"+k+".npy"); np.save(f,v,allow_pickle=False); entry["artifacts"]["npy_"+k]=f.name
             if "csv" in formats and isinstance(value,Signal):
@@ -183,6 +186,8 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
                 for fmt in sorted(set(formats)&{"svg","png"}):
                     fig.savefig(temp/("figure."+fmt),format=fmt,metadata={"Date":None} if fmt=="svg" else {"Software":"AetherSignal"})
         if run.project is not None: run.project.save(temp/"project.asig")
+        from .experiments import measurements
+        (temp/"measurements.json").write_bytes(canonical(measurements(run)))
         manifest={**run.manifest,"outputs":index,"files":{f.name:sha(f) for f in sorted(temp.iterdir())}}
         (temp/"run.json").write_bytes(canonical(manifest))
         os.rename(temp,path)
@@ -250,7 +255,11 @@ def restore_run(path):
         if _hash(v)!=m["node_hashes"][name.removesuffix(".out")]: raise ValidationError("snapshot result hash mismatch: "+name)
         outputs[name]=v
     p=Project.load(path/"project.asig")
-    if p.hash!=m["project_hash"]: raise ValidationError("snapshot project mismatch")
+    if p.hash!=m["project_hash"]:
+        # Pre-normalization v1 bundles retain the original manifest hash.
+        from .project import digest, normalize_document
+        if digest(m["project"])!=m["project_hash"] or digest(normalize_document(m["project"]))!=p.hash:
+            raise ValidationError("snapshot project mismatch")
     manifest={k:v for k,v in m.items() if k not in ("outputs","files")}
     return RunResult(m["run_id"],MappingProxyType(outputs),freeze(manifest),p)
 
@@ -357,3 +366,24 @@ def import_exchange_record(path):
         if list(x.shape)!=a["shape"] or x.dtype.str!=a["dtype"]: raise ValidationError("array metadata mismatch")
         arrays[id]=x
     return _restore_value(arrays,m["metadata"])
+
+def write_npy(s,path,overwrite=False):
+    path=Path(path); side=path.with_suffix(path.suffix+".json")
+    if not overwrite and (path.exists() or side.exists()): raise FileExistsError(path)
+    buf=io.BytesIO(); np.save(buf,s.data,allow_pickle=False); data=buf.getvalue()
+    atomic_write(path,data,overwrite)
+    atomic_write(side,canonical({**signal_meta(s),"sha256":hashlib.sha256(data).hexdigest()}),overwrite)
+
+def read_npy(path,clock=None,units=("1",),channels=()):
+    path=Path(path)
+    if path.stat().st_size>MAX_BYTES: raise ResourceLimit("NPY size")
+    raw=path.read_bytes(); a=bounded_npy(raw)
+    side=path.with_suffix(path.suffix+".json")
+    if side.exists():
+        if side.stat().st_size>2**20: raise ResourceLimit("NPY metadata size")
+        m=strict_json(side.read_bytes())
+        if m["sha256"]!=hashlib.sha256(raw).hexdigest() or m["shape"]!=list(a.shape) or m["dtype"]!=a.dtype.str: raise ValidationError("NPY metadata/hash mismatch")
+        if clock is not None and clock!=_clock(m): raise ValidationError("explicit clock conflicts with sidecar")
+        return Signal(a,_clock(m),tuple(m["units"]),tuple(m["channels"]),m.get("metadata",{}))
+    if clock is None: raise ValidationError("NPY has no sampling clock: supply explicit clock or sidecar")
+    return Signal(a,clock,units,channels)

@@ -18,8 +18,14 @@ def resample(s,up,down,window=("kaiser",5.),padtype="constant"):
             raise ValidationError("custom filter must be odd symmetric real")
         window=w
     if padtype not in ("constant","line","mean"): raise ValidationError("unsupported padding")
-    y=sp.resample_poly(s.data,up,down,axis=-1,window=window,padtype=padtype)
-    return s.replace(y,clock=s.clock.converted(up,down),metadata={**s.metadata,"resampling":{"up":up,"down":down,"window":window.tolist() if isinstance(window,np.ndarray) else window,"padding":padtype,"mode":"offline_centered_polyphase","output_count":n}})
+    if padtype=="line" and s.n<2: raise ValidationError("line extension needs two samples")
+    if up==down==1: taps=np.array([1.])
+    elif isinstance(window,np.ndarray): taps=window
+    else:
+        half=10*max(up,down)
+        taps=sp.firwin(2*half+1,1/max(up,down),window=window)
+    y=sp.resample_poly(s.data,up,down,axis=-1,window=taps,padtype=padtype)
+    return s.replace(y,clock=s.clock.converted(up,down),metadata={**s.metadata,"resampling":{"up":up,"down":down,"window":window.tolist() if isinstance(window,np.ndarray) else window,"padding":padtype,"fir_taps":taps.tolist(),"interpolation_scale":up,"mode":"offline_centered_polyphase","output_count":n}})
 
 def decimate_naive(s,down):
     if type(down) is not int or down<1: raise ValidationError("invalid factor")

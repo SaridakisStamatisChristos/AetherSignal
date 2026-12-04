@@ -13,6 +13,7 @@ class FilterSpec:
     label: str = "manual"
     def __post_init__(self):
         fs=rational(self.fs)
+        if np.iscomplexobj(self.coefficients): raise ValidationError("filter coefficients must be real")
         a=np.array(self.coefficients,dtype=float,copy=True)
         if fs<=0 or not np.all(np.isfinite(a)): raise ValidationError("invalid filter")
         if self.kind=="fir":
@@ -43,6 +44,7 @@ class FilterSpec:
 
 def design_fir(taps,cutoff_hz,fs,btype="lowpass",window="hann"):
     if type(taps) is not int or not 1<=taps<=16385: raise ValidationError("invalid tap count")
+    if isinstance(window,list) and window and isinstance(window[0],str): window=tuple(window)
     try: coefficients=sp.firwin(taps,cutoff_hz,fs=float(fs),pass_zero=btype,window=window)
     except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
     return FilterSpec(fs,coefficients,"fir","firwin: half amplitude cutoff")
@@ -67,11 +69,21 @@ def response(f,frequency_hz=None,mode="causal"):
     if not isinstance(frequencies,int) and (frequencies.ndim!=1 or not np.all(np.isfinite(frequencies)) or frequencies.size>2**20): raise ValidationError("invalid response grid")
     hz,h=(sp.freqz(a,worN=frequencies,fs=float(f.fs)) if f.kind=="fir" else sp.sosfreqz(a,worN=frequencies,fs=float(f.fs)))
     if mode=="zero_phase": h=abs(h)**2+0j
-    phase=np.unwrap(np.angle(h)); valid=abs(h)>1e-12
-    delay=np.full(h.shape,np.nan)
-    if len(h)>1 and np.all(np.diff(hz)>0):
-        delay=-np.gradient(phase,hz)*float(f.fs)/(2*np.pi)
-        valid=valid & np.roll(valid,1) & np.roll(valid,-1)
+    valid=abs(h)>1e-12
+    phase=np.angle(h)
+    # Unwrap only contiguous valid frequency runs, never across masked zeros.
+    for indices in np.split(np.flatnonzero(valid),np.flatnonzero(np.diff(np.flatnonzero(valid))>1)+1):
+        if indices.size: phase[indices]=np.unwrap(phase[indices])
+    # Analytic logarithmic derivative, avoiding grid-dependent finite differences.
+    delay=np.zeros(h.shape,dtype=float)
+    if mode=="causal":
+        for b,den in [(a,np.array([1.]))] if f.kind=="fir" else [(row[:3],row[3:]) for row in a]:
+            _,B=sp.freqz(b,worN=hz,fs=float(f.fs)); _,A=sp.freqz(den,worN=hz,fs=float(f.fs))
+            _,Bn=sp.freqz(np.arange(len(b))*b,worN=hz,fs=float(f.fs))
+            _,An=sp.freqz(np.arange(len(den))*den,worN=hz,fs=float(f.fs))
+            ok=(abs(B)>1e-12*max(float(np.sum(abs(b))),np.finfo(float).tiny))&(abs(A)>1e-12)
+            valid &= ok
+            delay+=np.real(np.divide(Bn,B,out=np.zeros_like(Bn),where=ok)-np.divide(An,A,out=np.zeros_like(An),where=ok))
     return {"frequency_hz":hz,"response":h,"phase":np.ma.array(phase,mask=~valid),"group_delay_samples":np.ma.array(delay,mask=~valid|~np.isfinite(delay)),"poles":f.poles,"zeros":f.zeros,"mode":mode,"max_pole_radius":f.max_pole_radius}
 
 def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None,state=None):
@@ -113,3 +125,15 @@ def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None,state=None)
         if padtype is None: effective_pad=0
     info={"operation":"filter","realization":f.kind,"label":f.label,"mode":mode,"initial":initial,"padtype":padtype,"padlen":int(effective_pad),"transient_samples":min(s.n,transient),"transient_exact":exact,"max_pole_radius":f.max_pole_radius,"effective_magnitude":"abs(H)^2" if mode=="zero_phase" else "abs(H)"}
     return s.replace(y,metadata={**s.metadata,"filter":info})
+
+def manual_fir(coefficients,fs):
+    return FilterSpec(fs,coefficients,"fir","manual FIR")
+
+def manual_sos(coefficients,fs):
+    return FilterSpec(fs,coefficients,"sos","manual SOS")
+
+def impulse_step(f,n=1024):
+    from .generators import impulse,constant
+    from .types import Clock
+    c=Clock(f.fs.numerator,f.fs.denominator)
+    return {"impulse":apply(impulse(c,n),f).data,"step":apply(constant(c,n),f).data,"time_s":np.arange(n)/float(f.fs)}
