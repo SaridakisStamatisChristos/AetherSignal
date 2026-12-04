@@ -58,7 +58,9 @@ def graph_diagnostics(project):
     d=project.document; nodes={n["id"]:n for n in d["nodes"]}; errors=[]; linked=set(); deps={k:set() for k in nodes}
     def add(code,where,message): errors.append({"code":code,"location":where,"message":str(message)})
     for k,n in nodes.items():
-        for e in parameter_errors(n["kind"],n["params"]): add("PARAMETER",k+"."+".".join(map(str,e.path)),e.message)
+        for e in parameter_errors(n["kind"],n["params"]):
+            code="RESOURCE_LIMIT" if e.validator=="maximum" and list(e.path) in (["n"],["count"]) else "PARAMETER"
+            add(code,k+"."+".".join(map(str,e.path)),e.message)
     for e in d["edges"]:
         a,_,ap=e["source"].partition("."); b,_,bp=e["target"].partition(".")
         if a not in nodes or b not in nodes or ap!="out": add("REFERENCE",e["target"],"unknown port"); continue

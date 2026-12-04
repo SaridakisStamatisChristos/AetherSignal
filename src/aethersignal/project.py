@@ -170,6 +170,10 @@ class Project:
     def hash(self): return hashlib.sha256(self._canonical).hexdigest()
     @classmethod
     def load(cls,path):
+        try: return cls._load(path)
+        except (zipfile.BadZipFile,EOFError) as exc: raise ValidationError("malformed project archive") from exc
+    @classmethod
+    def _load(cls,path):
         path=Path(path); assets={}
         if path.suffix==".asig":
             with zipfile.ZipFile(path) as z:

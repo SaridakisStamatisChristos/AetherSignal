@@ -86,6 +86,53 @@ flowchart TD
 
 See the [workstation guide](docs/USER-GUIDE.md) for recovery, scientific conventions and interoperability. Actual Qt screenshots and the 150-frame film are collected in the [CI evidence artifacts](https://github.com/SaridakisStamatisChristos/AetherSignal/actions). Screenshots must still receive human visual review.
 
+## Twelve reproducible laboratories
+
+| ID | Project | Scientific objective |
+|---|---|---|
+| EX01 | `aliasing` | Predict and measure folded frequency |
+| EX02 | `fourier` | Recover two coherent sinusoidal peaks |
+| EX03 | `leakage` | Compare rectangular and Hann windows |
+| EX04 | `noise-welch` | Integrated PSD and seeded noise |
+| EX05 | `fir` | FIR delay, impulse and step response |
+| EX06 | `notch` | Suppress 50 Hz interference |
+| EX07 | `resampling` | Compare naive and anti-aliased rate conversion |
+| EX08 | `correlation` | Signed lag and delay |
+| EX09 | `am` | Carrier and sideband amplitude |
+| EX10 | `fm` | Complex phase and interval frequency |
+| EX11 | `chirp-stft` | Spectrogram, ridge, inverse and film |
+| EX12 | `qpsk` | Ideal decisions, BER and EVM |
+
+### Reproducible sweep
+
+```bash
+python -m aethersignal examples open am --out am.asig
+python -m aethersignal sweep am.asig --param y.mu --values 0.2,0.5,0.8 --out outputs/am-sweep
+```
+
+The measured lower sideband amplitudes are 0.1, 0.25 and 0.4 for the coherent fixture. Every run stores its input graph, seed, source hash, numerical snapshots and measurements; completed points are retained on cooperative cancellation.
+
+### Offline install and recovery
+
+Prepare a platform-native wheelhouse with `python tools/wheelhouse.py --out wheelhouse --profile studio`, then use `bash install.sh --profile studio --wheelhouse wheelhouse` or `.\install.ps1 -Profile studio -Wheelhouse wheelhouse`. The installer verifies wheel hashes and restores the old virtual environment on ordinary failures. See the [recovery guide](docs/USER-GUIDE.md#installation-recovery-and-readiness) for interrupted-process recovery. `doctor --json --profile studio` checks actual offscreen rendering; `movie_ready` separately reports encoder capability.
+
+## Actual verification artifacts
+
+The previous fully green revision `e49d922b` ran 132 tests in four Windows/Ubuntu Python configurations. [Exact run](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/runs/47346770586) · [Ubuntu 3.11 evidence archive](https://github.com/SaridakisStamatisChristos/AetherSignal/actions/runs/47346770586/artifacts/15848890350).
+
+That archive contains the actual 150-frame, 1920×1080 chirp film, desktop captures, numerical exports, JUnit results, native wheel hashes and full hosted-runner benchmarks. Previous screenshots revealed defects; repaired screenshots are collected in new candidate CI at both 1024×768 and 1440×900, both themes. They are not represented as human-approved.
+
+| CPU workload | Hosted-runner median (predecessor only) |
+|---|---:|
+| Real FFT, 2^20 samples | 19.2 ms |
+| Complex FFT, 2^20 samples | 37.0 ms |
+| Welch, 1,000,000 samples | 193.9 ms |
+| SOS, 1,000,000 samples | 6.9 ms |
+| Rational resampling, 1,000,000 samples | 9.1 ms |
+| STFT, 480,000 samples | 37.7 ms |
+
+15 measured repetitions, three warmups; no performance-superiority or reference-machine qualification claim. Latest CI publishes `qualification.json` with checkout SHA, actual JUnit outcomes, per-group test mapping and file hashes. See [campaign ledger](evidence/campaigns.json) and [failure history](evidence/failures.md).
+
 ## Current limitations
 
-This candidate does not yet satisfy every numbered A–F gate. Remaining acceptance includes complete graph metadata and resource inference, additional instrument and experiment UX, generic exchange variants, version-specific license review, visual inspection, offline clean-install qualification and full benchmark evidence. G–L remain reserved. No readiness or performance claim is implied.
+This remains a release candidate. Final-revision CI, native desktop and accessibility review, reference-hardware performance, version-specific redistribution obligations and owner license approval are required before final qualification. Fixture interoperability is not a claim of live compatibility with sibling applications. Two-file crash recovery is explicit rather than power-loss atomic. Streaming DSP, wavelets, adaptive filters, real communication receiver synchronization, fixed-point and accelerated backends are G–L scope and are not implemented or advertised.

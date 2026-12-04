@@ -19,12 +19,15 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       AETHERSIGNAL_RELEASE: '1'
+      AETHERSIGNAL_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       AETHERSIGNAL_EVIDENCE: ${{ github.workspace }}/ci-evidence
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # observed v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # observed v5
         with:
           python-version: ${{ matrix.python }}
       - name: System dependencies (Linux)
@@ -86,7 +89,10 @@ jobs:
         run: python benchmarks/run.py --suite core --repetitions 15 --warmups 3 --out ci-evidence/benchmark-core.json
       - name: Benchmark smoke
         run: python benchmarks/run.py --suite smoke --out ci-evidence/benchmark-smoke.json
-      - uses: actions/upload-artifact@v4
+      - name: Candidate requirement evidence
+        if: always() && hashFiles('results.xml') != ''
+        run: python tools/qualify.py --junit results.xml --out ci-evidence/qualification.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # observed v4
         if: always()
         with:
           name: evidence-${{ matrix.os }}-${{ matrix.python }}
