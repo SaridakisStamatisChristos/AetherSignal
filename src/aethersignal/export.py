@@ -4,7 +4,7 @@ from pathlib import Path
 from math import ceil
 import numpy as np
 from scipy.io import wavfile
-from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnavailable, ResourceLimit, admit, MAX_BYTES
+from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnavailable, ResourceLimit, admit, MAX_BYTES, freeze, readonly
 from .core.spectrum import Spectrum
 from .core.timefreq import TimeFrequency
 from .core.filters import FilterSpec
@@ -107,9 +107,12 @@ def arrays_for(value):
         if value.complex_coefficients is not None: a["coefficients"]=value.complex_coefficients
         return a,{"kind":"spectrum","scale":value.scale,"units":list(value.units),**value.metadata}
     if isinstance(value,TimeFrequency):
-        return {"time_s":value.time_s,"frequency_hz":value.frequency_hz,"coefficients":value.coefficients,"power":value.power,"valid_frames":value.valid_mask},{"kind":"time_frequency",**value.frame_metadata,"signal":signal_meta(value.original)}
+        return {"time_s":value.time_s,"frequency_hz":value.frequency_hz,"coefficients":value.coefficients,"power":value.power,"valid_frames":value.valid_mask,"original_data":value.original.data},{"kind":"time_frequency",**value.frame_metadata,"signal":signal_meta(value.original)}
     if isinstance(value,FilterSpec): return {"coefficients":value.coefficients,"poles":value.poles},{"kind":"filter","fs":str(value.fs),"realization":value.kind,"label":value.label,"delay_samples":value.delay_samples}
-    if isinstance(value,tuple): return {"lags":np.asarray(value[0]),"values":np.asarray(value[1])},{"kind":"correlation"}
+    if isinstance(value,tuple):
+        a={"lags":np.asarray(value[0]),"values":np.asarray(value[1])}
+        if np.ma.isMaskedArray(value[1]): a["values_valid"]=~np.ma.getmaskarray(value[1])
+        return a,{"kind":"correlation"}
     if isinstance(value,np.ndarray): return {"values":value},{"kind":"array"}
     if isinstance(value,dict):
         a={}; m={"kind":"metrics"}
@@ -138,7 +141,7 @@ def _figure(run):
             for a in v.values: ax.plot(v.frequency_hz,a)
             ax.set(xlabel="Frequency (Hz)",ylabel=", ".join(v.units))
         elif isinstance(v,TimeFrequency):
-            p=v.power[0]; im=ax.pcolormesh(v.time_s,v.frequency_hz,10*np.log10(np.maximum(p,1e-16)),shading="nearest",cmap="viridis")
+            p=v.power[0]; im=ax.pcolormesh(v.time_s,v.frequency_hz,10*np.log10(np.maximum(p,1e-16)),shading="nearest",cmap="viridis",vmin=-100,vmax=0)
             ax.set(xlabel="Time (s)",ylabel="Frequency (Hz)"); fig.colorbar(im,ax=ax,label="PSD (dB re 1 unit²/Hz; floor −160)")
         elif "received" in v:
             a=v["received"]; ax.scatter(a.real,a.imag,s=5,alpha=.4); ax.set(xlabel="I",ylabel="Q",aspect="equal")
@@ -158,6 +161,8 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
         index={}
         for name,value in run.outputs.items():
             stem=name.replace(".","_"); arrays,meta=arrays_for(value); entry={"metadata":meta,"artifacts":{}}
+            snapshot=temp/(stem+".snapshot.npz"); np.savez(snapshot,**arrays)
+            entry["snapshot"]=snapshot.name
             if "npz" in formats:
                 f=temp/(stem+".npz")
                 if isinstance(value,Signal): save_signal(value,f)
@@ -186,19 +191,68 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
     return path
 
 def inspect_run(path):
-    path=Path(path); m=strict_json((path/"run.json").read_bytes())
+    path=Path(path); manifest=path/"run.json"
+    if manifest.is_symlink() or manifest.stat().st_size>64*2**20: raise ValidationError("unsafe run manifest")
+    m=strict_json(manifest.read_bytes())
     if m.get("schema")!="aethersignal.run/1.0": raise ValidationError("unknown run schema")
     for f,h in m["files"].items():
         if Path(f).name!=f or "/" in f or "\\" in f or (path/f).is_symlink() or sha(path/f)!=h:
             raise ValidationError("artifact hash/path mismatch: "+f)
     return m
 
+def _safe_npz(path):
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        infos=z.infolist(); names=[i.filename for i in infos]
+        if len(infos)>64 or len(set(names))!=len(names) or sum(i.file_size for i in infos)>MAX_BYTES:
+            raise ResourceLimit("snapshot array budget")
+        arrays={}
+        for i in infos:
+            if not i.filename.endswith(".npy") or "/" in i.filename or "\\" in i.filename or i.file_size>MAX_BYTES:
+                raise ValidationError("invalid snapshot member")
+            with z.open(i) as f: arrays[i.filename[:-4]]=bounded_npy(f.read(MAX_BYTES+1))
+        return arrays
+
+def _restore_value(a,m):
+    kind=m["kind"]
+    if kind=="signal": return Signal(a["data"],_clock(m),tuple(m["units"]),tuple(m["channels"]))
+    if kind=="spectrum":
+        meta={k:v for k,v in m.items() if k not in ("kind","scale","units")}
+        return Spectrum(readonly(a["frequency_hz"]),readonly(a["values"]),readonly(a["coefficients"]) if "coefficients" in a else None,m["scale"],meta,tuple(m["units"]))
+    if kind=="time_frequency":
+        sm=m["signal"]; s=Signal(a["original_data"],_clock(sm),tuple(sm["units"]),tuple(sm["channels"]))
+        meta={k:v for k,v in m.items() if k not in ("kind","signal")}
+        return TimeFrequency(readonly(a["time_s"]),readonly(a["frequency_hz"]),readonly(a["coefficients"]),readonly(a["power"]),meta,s)
+    if kind=="filter": return FilterSpec(rational(m["fs"]),a["coefficients"],m["realization"],m["label"])
+    if kind=="correlation":
+        v=a["values"]
+        if "values_valid" in a: v=np.ma.array(v,mask=~a["values_valid"])
+        return freeze((a["lags"],v))
+    if kind=="array": return readonly(a["values"])
+    if kind=="metrics":
+        data={k:v for k,v in m.items() if k!="kind"}
+        for k,v in a.items():
+            if k.endswith("_valid") and k[:-6] in a: continue
+            data[k]=np.ma.array(v,mask=~a[k+"_valid"]) if k+"_valid" in a else v
+        return freeze(data)
+    raise ValidationError("unsupported snapshot kind")
+
 def restore_run(path):
-    from .engine import Engine
+    """Load authoritative numerical snapshots; never silently rerun computation."""
+    from .engine import RunResult, _hash
     from .project import Project
-    m=inspect_run(path); p=Path(path)/"project.asig"; run=Engine().run(Project.load(p) if p.exists() else Project.from_dict(m["project"]))
-    if run.manifest["node_hashes"]!=m["node_hashes"]: raise ValidationError("replay does not match stored numerical snapshot")
-    return run
+    from types import MappingProxyType
+    path=Path(path); m=inspect_run(path); outputs={}
+    for name,e in m["outputs"].items():
+        f=e["snapshot"]
+        if f not in m["files"]: raise ValidationError("unindexed snapshot")
+        v=_restore_value(_safe_npz(path/f),e["metadata"])
+        if _hash(v)!=m["node_hashes"][name.removesuffix(".out")]: raise ValidationError("snapshot result hash mismatch: "+name)
+        outputs[name]=v
+    p=Project.load(path/"project.asig")
+    if p.hash!=m["project_hash"]: raise ValidationError("snapshot project mismatch")
+    manifest={k:v for k,v in m.items() if k not in ("outputs","files")}
+    return RunResult(m["run_id"],MappingProxyType(outputs),freeze(manifest),p)
 
 def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",overwrite=False,cancel=None):
     ffmpeg=shutil.which("ffmpeg"); ffprobe=shutil.which("ffprobe")
@@ -250,4 +304,12 @@ def import_exchange(path):
     if f.is_symlink() or sha(f)!=m["sha256"]: raise ValidationError("exchange hash mismatch")
     s=load_signal(f)
     if signal_meta(s)!=m["signal"]: raise ValidationError("exchange metadata mismatch")
+    return s
+
+def import_control_response(times, values, clock, units=("1",), channels=()):
+    """Fixture-level bridge; no dependency on or live conformance claim for AetherControl."""
+    s=Signal(values,clock,units,channels)
+    ts=np.asarray(times,dtype=float)
+    if ts.shape!=(s.n,) or not np.all(np.isfinite(ts)) or not np.allclose(ts,s.time,rtol=0,atol=1e-10/float(clock.rate)):
+        raise ValidationError("nonuniform or mismatched response timestamps; explicit sampling required")
     return s

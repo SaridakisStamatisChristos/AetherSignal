@@ -7,7 +7,7 @@ import numpy as np
 import scipy
 from .project import Project, digest
 from .core import generators as gen, spectrum as spec, filters, resampling, modulation, timefreq, correlation
-from .core.types import Clock, Signal, ValidationError, ResourceLimit, Cancelled, MAX_BYTES, add, multiply, rational, freeze, conversion, admit
+from .core.types import Clock, Signal, ValidationError, ResourceLimit, Cancelled, MAX_BYTES, add, multiply, rational, freeze, conversion, admit, NumericalError, ClockMismatch
 
 def clock(value):
     if not isinstance(value,dict) or set(value)-{"num","den","t0"} or "num" not in value: raise ValidationError("invalid clock")
@@ -99,7 +99,7 @@ def compile_project(project):
             meta[k]=rate
         elif kind in ("add","multiply","convolution","correlation"):
             x,y=ins["x"],ins["y"]
-            if x[0]!=y[0]: raise ValidationError("incompatible clock at "+k+"; insert explicit resampling")
+            if x[0]!=y[0]: raise ClockMismatch("incompatible clock at "+k+"; insert explicit resampling")
             if x[3]!=y[3] or kind in ("add","multiply") and x[1]!=y[1]: raise ValidationError("incompatible signal dimensions: "+k)
             if kind=="add":
                 for a,b in zip(x[2],y[2]): conversion(b,a)
@@ -107,7 +107,7 @@ def compile_project(project):
             meta[k]=(x[0],x[1],units,x[3]) if kind in ("add","multiply") else None
         elif kind=="apply":
             x=ins["in"]
-            if x[0].rate!=ins["filter"]: raise ValidationError("filter clock mismatch at "+k)
+            if x[0].rate!=ins["filter"]: raise ClockMismatch("filter clock mismatch at "+k)
             meta[k]=x
         elif kind in ("resample","decimate_naive"):
             x=ins["in"]; up=p.get("up",1); down=p["down"]
@@ -159,16 +159,22 @@ class Engine:
     def run(self,project,cancel=None,progress=None):
         nodes,incoming,order,selected=compile_project(project); d=project.document
         cache={}; hashes={}; used=0
+        from collections import Counter
+        needed=Counter(a for k in order for a in incoming[k].values()); needed.update(selected)
         for index,k in enumerate(order):
             if cancel and cancel(): raise Cancelled("run cancelled")
             n=nodes[k]; fn=REGISTRY[n["kind"]][2]
             try:
                 value=project.asset(n["params"]["asset"]) if n["kind"]=="samples" else fn(n["params"],{p:cache[a] for p,a in incoming[k].items()},d["root_seed"],k)
                 value=freeze(value)
+            except (ResourceLimit,NumericalError,ClockMismatch,Cancelled): raise
             except (TypeError,ValueError,OverflowError,KeyError) as exc: raise ValidationError(f"node {k}: {exc}") from exc
             used+=_bytes(value)
             if used>MAX_BYTES: raise ResourceLimit("graph retained array budget")
             cache[k]=value; hashes[k]=_hash(value)
+            for a in incoming[k].values():
+                needed[a]-=1
+                if needed[a]==0: used-=_bytes(cache[a]); del cache[a]
             if progress: progress(index+1,len(order))
         if cancel and cancel(): raise Cancelled("run cancelled")
         meta={"schema":"aethersignal.run/1.0","project":d,"project_hash":project.hash,"root_seed":d["root_seed"],"numpy":np.__version__,"scipy":scipy.__version__,"platform":platform.platform(),"workers":1,"backend":"cpu","node_hashes":hashes,"status":"complete"}
