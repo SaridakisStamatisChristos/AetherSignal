@@ -32,8 +32,8 @@ def validate_document(d):
     if d["schema"]!="aethersignal.project/1.0": raise ValidationError("unsupported project schema")
     if not isinstance(d["project_id"],str) or not ID.fullmatch(d["project_id"]) or not isinstance(d["title"],str): raise ValidationError("invalid project ID/title")
     if type(d["root_seed"]) is not int or not 0<=d["root_seed"]<2**64: raise ValidationError("invalid seed")
-    if not isinstance(d["nodes"],list) or not 1<=len(d["nodes"])<=256: raise ResourceLimit("graph node count")
-    if not isinstance(d["edges"],list) or len(d["edges"])>1024 or not isinstance(d["outputs"],list) or not d["outputs"]:
+    if not isinstance(d["nodes"],list) or not 0<=len(d["nodes"])<=256: raise ResourceLimit("graph node count")
+    if not isinstance(d["edges"],list) or len(d["edges"])>1024 or not isinstance(d["outputs"],list):
         raise ValidationError("invalid graph collections")
     ids=set()
     for n in d["nodes"]:

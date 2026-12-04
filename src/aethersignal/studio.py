@@ -71,6 +71,7 @@ class Studio(W.QMainWindow):
         sr=W.QHBoxLayout(); self.sweep_param=W.QLineEdit("y.mu"); self.sweep_param.setAccessibleName("Sweep node.parameter"); self.sweep_values=W.QLineEdit("0.2,0.5,0.8"); self.sweep_values.setAccessibleName("Sweep JSON values")
         sr.addWidget(W.QLabel("Parameter")); sr.addWidget(self.sweep_param); sr.addWidget(W.QLabel("Values")); sr.addWidget(self.sweep_values)
         b=W.QPushButton("Run sweep"); b.clicked.connect(self.start_sweep); sr.addWidget(b); sl.addLayout(sr)
+        mr=W.QHBoxLayout(); self.sweep_output=W.QLineEdit(); self.sweep_output.setPlaceholderText("Auto or node.out"); self.sweep_metric=W.QComboBox(); self.sweep_metric.addItems(["Auto","RMS","Peak","At frequency","BER"]); self.sweep_hz=W.QDoubleSpinBox(); self.sweep_hz.setRange(-1e9,1e9); self.sweep_hz.setDecimals(4); self.sweep_hz.setValue(900); self.sweep_hz.setSuffix(" Hz"); mr.addWidget(W.QLabel("Output / metric")); mr.addWidget(self.sweep_output); mr.addWidget(self.sweep_metric); mr.addWidget(self.sweep_hz); sl.addLayout(mr)
         self.sweep_plot=pg.PlotWidget(); sl.addWidget(self.sweep_plot)
         self.sweep_table=W.QTableWidget(0,4); self.sweep_table.setHorizontalHeaderLabels(["Parameter","Status","Metric","Value"]); self.sweep_table.horizontalHeader().setSectionResizeMode(W.QHeaderView.ResizeMode.Stretch); sl.addWidget(self.sweep_table)
         self.tabs.addTab(sweeps,"Sweep")
@@ -127,7 +128,7 @@ class Studio(W.QMainWindow):
             self.history.append(self.project); self.change(self.future.pop(),False)
     def new(self):
         if self.confirm():
-            self.change(make("untitled","New experiment",[tone("source",440)],[],["source"])); self.path=None
+            self.change(make("untitled","New experiment",[],[],[])); self.path=None; self.positions.clear(); self.refresh()
     def load_example(self):
         if self.confirm():
             self.change(self.examples[self.library.currentData()]); self.path=None; self.dirty=False
@@ -142,6 +143,7 @@ class Studio(W.QMainWindow):
         if not path: path,_=W.QFileDialog.getSaveFileName(self,"Save project","","AetherSignal (*.asig)")
         if path:
             if not Path(path).suffix: path+=".asig"
+            if Path(path).exists() and path!=self.path and W.QMessageBox.question(self,"Replace project","Replace existing project file?")!=W.QMessageBox.StandardButton.Yes: return
             try: self.project.save(path,overwrite=Path(path).exists()); self.path=path; self.dirty=False
             except Exception as e: self.error(e)
     def refresh(self):
@@ -209,10 +211,15 @@ class Studio(W.QMainWindow):
                 values[k]=w.isChecked() if t=="bool" else w.currentText() if t=="choice" else w.text() if t=="text" else strict_json(w.text().encode())
             self.params.setPlainText(json.dumps(values)); self.apply_params()
         except Exception as e: self.error(e)
+    def complete_graph(self,p):
+        d=p.document
+        required={n["id"]+"."+port for n in d["nodes"] for port in REGISTRY[n["kind"]][0]}
+        return bool(d["outputs"]) and required=={e["target"] for e in d["edges"]}
     def apply_params(self):
         try:
             from .project import strict_json
             d=self.project.document; n=next(n for n in d["nodes"] if n["id"]==self.selected()); n["params"]=strict_json(self.params.toPlainText().encode()); p=self.project.edited(d)
+            if self.complete_graph(p): Engine().validate(p)
             self.change(p)
         except Exception as e: self.error(e)
     def ports(self,id):
@@ -228,7 +235,9 @@ class Studio(W.QMainWindow):
         params={k:(defaults.get(k,0) if v.default is inspect.Parameter.empty else v.default) for k,v in inspect.signature(sig).parameters.items() if k not in excluded}
         if "clock" in excluded: params["fs"]={"num":8000,"den":1}
         if kind=="manual_sos": params["coefficients"]=[[.5,0,0,1,-.5,0]]
-        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params}); self.change(self.project.edited(d)); self.select_graph(f"{kind}_{i}")
+        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params})
+        if not d["outputs"]: d["outputs"]=[f"{kind}_{i}.out"]
+        self.change(self.project.edited(d)); self.select_graph(f"{kind}_{i}")
     def duplicate_node(self):
         d=self.project.document; src=next((x for x in d["nodes"] if x["id"]==self.selected()),None)
         if src is None: return
@@ -238,10 +247,10 @@ class Studio(W.QMainWindow):
         d["nodes"].append(new); self.change(self.project.edited(d)); self.select_graph(new["id"])
     def delete_node(self):
         d=self.project.document; id=self.selected()
-        if len(d["nodes"])<=1: return self.error("At least one node required")
+        if not id: return
         d["nodes"]=[n for n in d["nodes"] if n["id"]!=id]
         d["edges"]=[e for e in d["edges"] if all(not e[k].startswith(id+".") for k in ("source","target"))]
-        d["outputs"]=[o for o in d["outputs"] if o!=id+".out"] or [d["nodes"][0]["id"]+".out"]
+        d["outputs"]=[o for o in d["outputs"] if o!=id+".out"] or ([d["nodes"][0]["id"]+".out"] if d["nodes"] else [])
         self.change(self.project.edited(d))
     def connect_nodes(self):
         d=self.project.document; a,b,p=self.src.currentText(),self.dst.currentText(),self.port.currentText()
@@ -263,13 +272,16 @@ class Studio(W.QMainWindow):
             deps={n:set() for n in nodes}
             for x in d["edges"]: deps[x["target"].split(".")[0]].add(x["source"].split(".")[0])
             list(TopologicalSorter(deps).static_order())
-            self.change(self.project.edited(d))
+            candidate=self.project.edited(d)
+            if self.complete_graph(candidate): Engine().validate(candidate)
+            self.change(candidate)
         except Exception as e: self.error(e)
     def remove_edge(self):
         row=self.edges.currentRow()
         if row>=0:
             d=self.project.document; d["edges"].pop(row); self.change(self.project.edited(d))
     def toggle_output(self):
+        if not self.selected(): return
         d=self.project.document; o=self.selected()+".out"
         if o in d["outputs"]:
             if len(d["outputs"])==1: return self.error("At least one output required")
@@ -425,7 +437,7 @@ class Studio(W.QMainWindow):
         try:
             values=json.loads("["+self.sweep_values.text()+"]")
             if not 1<=len(values)<=32 or any(type(v) not in (int,float) or not np.isfinite(v) for v in values): raise ValidationError("Enter 1–32 finite numeric values")
-            param=self.sweep_param.text(); p=self.project
+            param=self.sweep_param.text(); p=self.project; selected_output=self.sweep_output.text().strip(); selected_metric=self.sweep_metric.currentText(); hz=self.sweep_hz.value()
             def compute(cancel):
                 rows=[]
                 from .core.types import Cancelled
@@ -433,12 +445,21 @@ class Studio(W.QMainWindow):
                     for v,run,error in iter_sweep(p,param,values,cancel):
                         metric=None; label=""
                         if run:
-                            for key,item in run.outputs.items():
-                                if isinstance(item,Spectrum): metric=float(np.max(item.values)); label=key+" peak"; break
-                                if isinstance(item,dict) and "ber" in item: metric=item["ber"]; label=key+" BER"; break
-                            if metric is None:
-                                for key,item in run.outputs.items():
-                                    if isinstance(item,Signal): metric=float(np.sqrt(np.mean(abs(item.data)**2))); label=key+" RMS"; break
+                            choices=[(k,v) for k,v in run.outputs.items() if not selected_output or k==selected_output]
+                            for key,item in choices:
+                                if isinstance(item,Spectrum) and selected_metric in ("Auto","Peak","At frequency"):
+                                    if selected_metric=="At frequency":
+                                        j=int(np.argmin(abs(item.frequency_hz-hz)))
+                                        if abs(item.frequency_hz[j]-hz)>item.metadata["bin_hz"]/2: continue
+                                        metric=float(item.values[0,j]); label=f"{key} bin {item.frequency_hz[j]:g} Hz ({item.scale})"
+                                    else: metric=float(np.max(item.values)); label=key+" peak ("+item.scale+")"
+                                    break
+                                if isinstance(item,dict) and "ber" in item and selected_metric in ("Auto","BER"): metric=item["ber"]; label=key+" BER"; break
+                            if metric is None and selected_metric in ("Auto","RMS","Peak"):
+                                for key,item in choices:
+                                    if isinstance(item,Signal):
+                                        metric=float(np.max(abs(item.data))) if selected_metric=="Peak" else float(np.sqrt(np.mean(abs(item.data)**2))); label=key+" "+("peak" if selected_metric=="Peak" else "RMS"); break
+                            if metric is None: error="selected measurement unavailable"
                         rows.append((v,error,label,metric))
                 except Cancelled: return {"status":"cancelled","rows":rows}
                 return {"status":"partial" if any(e for _,e,_,_ in rows) else "complete","rows":rows}

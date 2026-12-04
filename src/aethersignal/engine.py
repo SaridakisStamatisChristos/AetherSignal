@@ -63,6 +63,7 @@ register("pass",{"in":"signal"},"signal",lambda p,i,s,n:i["in"],lambda s:s,("s",
 
 def compile_project(project):
     d=project.document; nodes={n["id"]:n for n in d["nodes"]}
+    if not nodes or not d["outputs"]: raise ValidationError("select at least one graph output before running")
     incoming={k:{} for k in nodes}; deps={k:set() for k in nodes}
     for k,n in nodes.items():
         if n["kind"] not in REGISTRY: raise ValidationError("unknown node kind: "+n["kind"])

@@ -54,6 +54,10 @@ jobs:
           python -m aethersignal validate demo.asig --json
           python -m aethersignal run demo.asig --out outputs/chirp
           python -m aethersignal export outputs/chirp --format svg,png,npz,csv --out outputs/figures
+      - name: Core-only isolated profile
+        run: |
+          python -m venv "core profile"
+          python tools/check_core_profile.py "core profile"
       - name: Materialize editable examples
         run: python tools/materialize_examples.py
       - name: Build distribution

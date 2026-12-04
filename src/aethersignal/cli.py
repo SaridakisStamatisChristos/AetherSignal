@@ -41,7 +41,7 @@ def main(argv=None):
             from .core.types import Clock,rational
             if a.format=="npy":
                 rate=rational(a.fs) if a.fs is not None else None
-                s=read_npy(a.input,Clock(rate.numerator,rate.denominator) if rate else None,(a.unit,))
+                s=read_npy(a.input,Clock(rate.numerator,rate.denominator) if rate is not None else None,(a.unit,))
             elif a.format=="wav": s=read_wav(a.input,normalized=not a.pcm_counts)
             else: s={"csv":read_csv,"npz":load_signal}[a.format](a.input)
             Project.from_signal(s,Path(a.input).stem).save(a.out,a.overwrite); result={"project":a.out,"samples":s.n}
