@@ -201,9 +201,9 @@ class RunResult:
     outputs:dict
     manifest:dict
     project:Project | None = None
-    def export(self,path,formats=("npz","csv"),overwrite=False):
+    def export(self,path,formats=("npz","csv"),overwrite=False,cancel=None):
         from .export import export_run
-        return export_run(self,path,formats,overwrite)
+        return export_run(self,path,formats,overwrite,cancel)
 class Engine:
     def validate(self,project): compile_project(project)
     def run(self,project,cancel=None,progress=None):

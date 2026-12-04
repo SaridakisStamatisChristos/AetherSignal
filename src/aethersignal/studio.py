@@ -49,7 +49,7 @@ class Studio(W.QMainWindow):
         self.resize(1440,900); self.setMinimumSize(900,620)
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="asig")
         self.bridge=Bridge(self); self.bridge.completed.connect(self.finished); self.bridge.progress.connect(self.progress); self.bridge.auxiliary.connect(self.auxiliary_finished)
-        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]
+        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False
         self.examples=catalog(); self.project=project or self.examples["fourier"]
         self.toolbar=self.addToolBar("Project and run"); self.toolbar.setMovable(False)
         for text,shortcut,fn in [("New","Ctrl+N",self.new),("Open","Ctrl+O",self.open),("Import","Ctrl+I",self.import_samples),("Save","Ctrl+S",self.save),("Undo","Ctrl+Z",self.undo),("Redo","Ctrl+Y",self.redo),("Run","F5",self.run),("Cancel","Esc",self.cancel),("Export","Ctrl+E",self.export),("Movie","Ctrl+M",self.movie),("Theme","Ctrl+T",self.theme)]:
@@ -279,7 +279,7 @@ class Studio(W.QMainWindow):
     def run(self):
         self.stop.set()
         if self.pending is not None: self.pending.cancel()
-        self.stop=threading.Event(); stop=self.stop; self.token+=1; token=self.token; p=self.project
+        self.stop=threading.Event(); stop=self.stop; self.token+=1; token=self.token; p=self.project; self.active_kind="Run"
         self.progressbar.setValue(0)
         def work():
             try: result=Engine().run(p,stop.is_set,lambda a,b:self.bridge.progress.emit(token,a,b)); self.bridge.completed.emit(token,result,None)
@@ -288,11 +288,16 @@ class Studio(W.QMainWindow):
     def progress(self,token,a,b):
         if token==self.token: self.progressbar.setValue(round(100*a/b))
     def cancel(self):
-        self.stop.set(); self.token+=1
+        self.stop.set()
+        if self.active_kind=="Sweep" and self.pending is not None and not self.pending.cancel():
+            self.statusBar().showMessage("Cancelling sweep — completed points will be retained")
+            return
+        self.token+=1
         if self.pending is not None: self.pending.cancel()
         self.statusBar().showMessage("Cancelled — last completed result retained")
     def finished(self,token,result,error):
         if token!=self.token: return
+        self.active_kind=None
         if error: self.error(error); return
         self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.tabs.setCurrentWidget(self.plot_scroll)
     def redisplay(self,*args):
@@ -411,7 +416,7 @@ class Studio(W.QMainWindow):
     def start_auxiliary(self,kind,fn):
         self.stop.set()
         if self.pending is not None: self.pending.cancel()
-        self.stop=threading.Event(); stop=self.stop; self.token+=1; token=self.token
+        self.stop=threading.Event(); stop=self.stop; self.token+=1; token=self.token; self.active_kind=kind
         def work():
             try: self.bridge.auxiliary.emit(token,kind,fn(stop.is_set),None)
             except Exception as e: self.bridge.auxiliary.emit(token,kind,None,str(e))
@@ -435,16 +440,17 @@ class Studio(W.QMainWindow):
                                 for key,item in run.outputs.items():
                                     if isinstance(item,Signal): metric=float(np.sqrt(np.mean(abs(item.data)**2))); label=key+" RMS"; break
                         rows.append((v,error,label,metric))
-                except Cancelled: return rows
-                return rows
+                except Cancelled: return {"status":"cancelled","rows":rows}
+                return {"status":"partial" if any(e for _,e,_,_ in rows) else "complete","rows":rows}
             self.start_auxiliary("Sweep",compute)
         except Exception as e: self.error(e)
     def auxiliary_finished(self,token,kind,result,error):
         if token!=self.token: return
         if error: self.error(error); return
-        self.statusBar().showMessage(kind+" complete")
+        self.active_kind=None
+        self.statusBar().showMessage(kind+" "+(result["status"] if kind=="Sweep" else "complete"))
         if kind=="Sweep":
-            self.sweep_rows=result; self.sweep_table.setRowCount(len(result)); self.sweep_plot.clear()
+            result=result["rows"]; self.sweep_rows=result; self.sweep_table.setRowCount(len(result)); self.sweep_plot.clear()
             for i,(v,e,label,m) in enumerate(result):
                 for j,value in enumerate([v,e or "complete",label,"" if m is None else f"{m:.8g}"]):
                     self.sweep_table.setItem(i,j,W.QTableWidgetItem(str(value)))
@@ -459,7 +465,8 @@ class Studio(W.QMainWindow):
         if not path.lower().endswith(".mp4"): path+=".mp4"
         from .export import render_movie
         run=self.run_result
-        self.start_auxiliary("Movie",lambda cancel:render_movie(run,path,cancel=cancel))
+        scene="chirp" if any(isinstance(v,TimeFrequency) for v in run.outputs.values()) else "filter" if any(isinstance(v,dict) and "response" in v for v in run.outputs.values()) else "waveform"
+        self.start_auxiliary("Movie",lambda cancel:render_movie(run,path,scene=scene,cancel=cancel))
     def theme_plots(self):
         bg="#111c2c" if self.dark else "#f4f7fb"
         for widget in (self.graph,self.plots,self.comparison_plot,self.sweep_plot): widget.setBackground(bg)
@@ -469,13 +476,18 @@ class Studio(W.QMainWindow):
         path,_=W.QFileDialog.getSaveFileName(self,"New export directory")
         if path:
             run=self.run_result
-            self.start_auxiliary("Export",lambda cancel:str(run.export(path,("npz","csv","svg","png"))))
+            self.start_auxiliary("Export",lambda cancel:str(run.export(path,("npz","csv","svg","png"),cancel=cancel)))
     def theme(self):
         self.dark=not self.dark; self.setStyleSheet("QWidget {background:#162235;color:#e5edf8}" if self.dark else "")
         self.theme_plots()
     def closeEvent(self,event):
-        if not self.confirm(): event.ignore(); return
-        self.stop.set(); self.token+=1; self.executor.shutdown(wait=True,cancel_futures=True); event.accept()
+        if not self.closing:
+            if not self.confirm(): event.ignore(); return
+            self.closing=True; self.stop.set(); self.token+=1
+            if self.pending is not None: self.pending.cancel()
+        if self.pending is not None and not self.pending.done():
+            event.ignore(); QtCore.QTimer.singleShot(50,self.close); return
+        self.executor.shutdown(wait=True,cancel_futures=True); event.accept()
 
 def launch(project=None):
     app=W.QApplication.instance() or W.QApplication([])

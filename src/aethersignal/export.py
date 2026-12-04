@@ -4,7 +4,7 @@ from pathlib import Path
 from math import ceil
 import numpy as np
 from scipy.io import wavfile
-from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnavailable, ResourceLimit, admit, MAX_BYTES, freeze, readonly
+from .core.types import Signal, Clock, rational, ValidationError, CapabilityUnavailable, ResourceLimit, Cancelled, admit, MAX_BYTES, freeze, readonly
 from .core.spectrum import Spectrum
 from .core.timefreq import TimeFrequency
 from .core.filters import FilterSpec
@@ -152,7 +152,7 @@ def _figure(run):
     fig.suptitle("AetherSignal | "+run.manifest["project"]["title"],fontweight="bold")
     return fig
 
-def export_run(run,path,formats=("npz","csv"),overwrite=False):
+def export_run(run,path,formats=("npz","csv"),overwrite=False,cancel=None):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
     if path.exists(): raise FileExistsError(path)
     allowed={"npz","csv","svg","png","npy","wav"}
@@ -161,6 +161,7 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
     try:
         index={}
         for name,value in run.outputs.items():
+            if cancel and cancel(): raise Cancelled("export cancelled")
             stem=name.replace(".","_"); arrays,meta=arrays_for(value); entry={"metadata":meta,"artifacts":{}}
             snapshot=temp/(stem+".snapshot.npz"); np.savez(snapshot,**arrays)
             entry["snapshot"]=snapshot.name
@@ -184,12 +185,14 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False):
             with mpl.rc_context({"svg.hashsalt":run.run_id,"svg.fonttype":"none"}):
                 fig=_figure(run)
                 for fmt in sorted(set(formats)&{"svg","png"}):
+                    if cancel and cancel(): raise Cancelled("export cancelled")
                     fig.savefig(temp/("figure."+fmt),format=fmt,metadata={"Date":None} if fmt=="svg" else {"Software":"AetherSignal"})
         if run.project is not None: run.project.save(temp/"project.asig")
         from .experiments import measurements
         (temp/"measurements.json").write_bytes(canonical(measurements(run)))
         manifest={**run.manifest,"outputs":index,"files":{f.name:sha(f) for f in sorted(temp.iterdir())}}
         (temp/"run.json").write_bytes(canonical(manifest))
+        if cancel and cancel(): raise Cancelled("export cancelled")
         os.rename(temp,path)
     finally:
         if temp.exists(): shutil.rmtree(temp)
@@ -266,37 +269,53 @@ def restore_run(path):
 def render_movie(run,path,duration=5.,fps=30,size=(1920,1080),scene="chirp",overwrite=False,cancel=None):
     ffmpeg=shutil.which("ffmpeg"); ffprobe=shutil.which("ffprobe")
     if not ffmpeg or not ffprobe: raise CapabilityUnavailable("local FFmpeg and ffprobe required")
-    if scene not in ("chirp","waveform","filter"): raise ValidationError("unknown scene")
+    from .presentation import SceneSpec
+    from types import MappingProxyType
+    from dataclasses import replace
+    timeline=SceneSpec.from_run(run,scene,duration,fps,size)
     w,h=size
-    if not (0<duration<=120 and type(fps) is int and 1<=fps<=60 and 2<=w<=3840 and 2<=h<=2160 and w%2==h%2==0): raise ValidationError("invalid movie settings")
+    if cancel and cancel(): raise Cancelled("movie cancelled")
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
     if path.exists() and not overwrite: raise FileExistsError(path)
-    fig=_figure(run); fig.set_size_inches(w/120,h/120); fig.set_dpi(120)
+    if scene=="waveform": chosen={k:v for k,v in run.outputs.items() if isinstance(v,Signal)}
+    elif scene=="filter": chosen={k:v for k,v in run.outputs.items() if isinstance(v,Signal) or isinstance(v,dict) and "response" in v}
+    else: chosen={k:v for k,v in run.outputs.items() if isinstance(v,(Signal,TimeFrequency))}
+    fig=_figure(replace(run,outputs=MappingProxyType(chosen))); fig.set_size_inches(w/120,h/120); fig.set_dpi(120)
     axes=[ax for ax in fig.axes if ax.get_xlabel()=="Time (s)"]
     if not axes: raise ValidationError("movie needs a time-domain panel")
     times=[(float(v.time[0]),float(v.time[-1])) for v in run.outputs.values() if isinstance(v,Signal)]
     if not times: raise ValidationError("movie needs sampled signal")
-    a,b=times[0]; cursors=[ax.axvline(a,color="#f97316",lw=2) for ax in axes]
-    count=ceil(duration*fps)
+    a=float(timeline.start); cursors=[ax.axvline(a,color="#f97316",lw=2) for ax in axes]
+    count=timeline.frame_count
+    annotation=fig.text(.01,.008,"",fontsize=9,color="#334155")
+    states=[]
     fd,tmp=tempfile.mkstemp(suffix=".mp4",dir=path.parent); os.close(fd)
     log=tempfile.TemporaryFile()
     proc=None
     try:
         proc=subprocess.Popen([ffmpeg,"-v","error","-y","-f","rawvideo","-pix_fmt","rgba","-s",f"{w}x{h}","-r",str(fps),"-i","-","-an","-c:v","mpeg4","-q:v","3","-pix_fmt","yuv420p",tmp],stdin=subprocess.PIPE,stderr=log)
         for i in range(count):
-            if cancel and cancel(): raise RuntimeError("movie cancelled")
-            t=a+(b-a)*i/max(1,count-1)
+            if cancel and cancel(): raise Cancelled("movie cancelled")
+            state=timeline.frame(run,i); t=state["cursor_time_s"]
             for line in cursors: line.set_xdata([t,t])
-            fig.canvas.draw(); proc.stdin.write(fig.canvas.buffer_rgba())
+            note=f"Physical cursor {t:.6f} s | video {state['video_time_s']:.3f} s"
+            if state["stft"]:
+                frame=next(iter(state["stft"].values())); note+=f" | STFT bin peak {frame['ridge_hz']:.3f} Hz"+("" if frame["interior"] else " (padded)")
+            annotation.set_text(note)
+            fig.canvas.draw()
+            if i in (0,count//2,count-1):
+                states.append({**state,"rgba_sha256":hashlib.sha256(fig.canvas.buffer_rgba()).hexdigest()})
+            proc.stdin.write(fig.canvas.buffer_rgba())
         proc.stdin.close()
         if proc.wait()!=0:
             log.seek(0); raise RuntimeError(log.read().decode(errors="replace"))
-        probe=subprocess.run([ffprobe,"-v","error","-count_frames","-select_streams","v:0","-show_entries","stream=nb_read_frames,width,height","-of","json",tmp],capture_output=True,check=True)
+        probe=subprocess.run([ffprobe,"-v","error","-count_frames","-select_streams","v:0","-show_entries","stream=nb_read_frames,width,height,duration,pix_fmt,codec_name","-of","json",tmp],capture_output=True,check=True)
         s=json.loads(probe.stdout)["streams"][0]
-        if int(s["nb_read_frames"])!=count or (s["width"],s["height"])!=(w,h): raise RuntimeError("encoded frame verification failed")
+        if int(s["nb_read_frames"])!=count or (s["width"],s["height"])!=(w,h) or s.get("pix_fmt")!="yuv420p" or abs(float(s["duration"])-count/fps)>1/fps: raise RuntimeError("encoded frame verification failed")
+        if cancel and cancel(): raise Cancelled("movie cancelled")
         if overwrite: os.replace(tmp,path)
         else: os.link(tmp,path)
-        return {"frames":count,"fps":fps,"width":w,"height":h,"codec":"mpeg4","sha256":sha(path)}
+        return {"frames":count,"fps":fps,"width":w,"height":h,"codec":s["codec_name"],"duration_s":float(s["duration"]),"pixel_format":s["pix_fmt"],"sha256":sha(path),"scene":timeline.metadata(),"reference_frames":states}
     finally:
         if proc and proc.poll() is None: proc.kill(); proc.wait()
         log.close()
