@@ -1,0 +1,3 @@
+# Architecture decision record
+
+Use SciPy/NumPy as authoritative CPU computations; PySide6 and PyQtGraph for the desktop; Matplotlib for figures; external FFmpeg for videos. The kernel is independent of Qt and project I/O. Graphs are finite DAGs, never execute arbitrary project code. UI uses bounded single-worker execution and revision tokens. Project persistence currently supports JSON and single-manifest ASIG; run bundles contain hash-indexed data files. No sibling repositories are modified. A separate application license requires owner authorization. These are implementation decisions, not portability or license verification claims.
