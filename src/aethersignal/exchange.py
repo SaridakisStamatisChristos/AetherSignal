@@ -30,4 +30,10 @@ def research_bundle(run,method,equations,references,uncertainty,reproduce):
     from .experiments import measurements
     if not isinstance(method,str) or not method.strip() or not isinstance(reproduce,str) or not reproduce.strip(): raise ValidationError("method and reproduction command required")
     if not isinstance(equations,list) or not all(isinstance(x,str) for x in equations) or not isinstance(references,list) or not all(isinstance(x,str) for x in references): raise ValidationError("explicit equation and source lists required")
-    return freeze({"method":method,"equations":equations,"references":references,"uncertainty":uncertainty,"reproduce":reproduce,"source_run_id":run.run_id,"measurements":measurements(run),"provenance":dict(run.manifest),"record_convention":"research metadata; arrays remain in source run"})
+    from .core.types import Signal
+    from .core.spectrum import Spectrum
+    arrays={}
+    for i,(name,value) in enumerate(run.outputs.items()):
+        if isinstance(value,Signal): arrays[f"series_{i}"]=value.data
+        elif isinstance(value,Spectrum): arrays[f"spectrum_{i}"]=value.values
+    return freeze({**arrays,"array_sources":[name for name in run.outputs],"method":method,"equations":equations,"references":references,"uncertainty":uncertainty,"reproduce":reproduce,"source_run_id":run.run_id,"measurements":measurements(run),"provenance":dict(run.manifest),"record_convention":"research metadata; arrays remain in source run"})

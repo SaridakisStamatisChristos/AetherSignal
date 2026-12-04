@@ -49,3 +49,18 @@ def test_diagnostics_and_convolution_graph(tmp_path):
     d=p.document; d["edges"].append(edge("b","c","y"))
     r=Engine().run(p.edited(d)); assert r.outputs["c.out"]["crop_start"]==3
     target=tmp_path/"r"; r.export(target); assert restore_run(target).outputs["c.out"]["units"]==("1",)
+
+def test_overwrite_refuses_unrelated_files(tmp_path):
+    run=Engine().run(catalog()["fourier"]); p=tmp_path/"run"; run.export(p)
+    (p/"personal.txt").write_text("keep")
+    with pytest.raises(ValidationError,match="unrelated"): run.export(p,overwrite=True)
+    assert (p/"personal.txt").read_text()=="keep"
+
+def test_all_examples_schema_and_cli(tmp_path):
+    from aethersignal.cli import main
+    for name,p in catalog().items():
+        assert Engine().diagnostics(p)==[],name
+        f=tmp_path/(name+".asig"); p.save(f)
+        assert main(["validate",str(f),"--json"])==0
+        assert main(["run",str(f),"--out",str(tmp_path/name)])==0
+        assert restore_run(tmp_path/name).manifest["project"]["project_id"]==name

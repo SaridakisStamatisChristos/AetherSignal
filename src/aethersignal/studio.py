@@ -50,6 +50,8 @@ class Studio(W.QMainWindow):
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="asig")
         self.bridge=Bridge(self); self.bridge.completed.connect(self.finished); self.bridge.progress.connect(self.progress); self.bridge.auxiliary.connect(self.auxiliary_finished)
         self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
+        import os
+        if os.environ.get("AETHERSIGNAL_TEST_SETTINGS"): self.settings=QtCore.QSettings(os.environ["AETHERSIGNAL_TEST_SETTINGS"],QtCore.QSettings.Format.IniFormat)
         self.examples=catalog(); self.project=project or self.examples["fourier"]
         self.toolbar=self.addToolBar("Project and run"); self.toolbar.setMovable(False)
         for text,shortcut,fn in [("New","Ctrl+N",self.new),("Open","Ctrl+O",self.open),("Import","Ctrl+I",self.import_samples),("Save","Ctrl+S",self.save),("Undo","Ctrl+Z",self.undo),("Redo","Ctrl+Y",self.redo),("Run","F5",self.run),("Cancel","Esc",self.cancel),("Export","Ctrl+E",self.export),("Movie","Ctrl+M",self.movie),("Theme","Ctrl+T",self.theme)]:
@@ -356,7 +358,7 @@ class Studio(W.QMainWindow):
     def progress(self,token,a,b):
         if token==self.token: self.progressbar.setValue(round(100*a/b))
     def cancel(self):
-        self.stop.set()
+        self.edit_timer.stop(); self.stop.set()
         if self.active_kind=="Sweep" and self.pending is not None and not self.pending.cancel():
             self.statusBar().showMessage("Cancelling sweep — completed points will be retained")
             return

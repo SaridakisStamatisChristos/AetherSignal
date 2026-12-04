@@ -55,7 +55,7 @@ def _publish_pair(path,data,side,metadata,overwrite=False):
     path.parent.mkdir(parents=True,exist_ok=True)
     if not overwrite and (path.exists() or side.exists()): raise FileExistsError(path)
     if any(p.is_symlink() or p.exists() and not p.is_file() for p in (path,side)): raise ValidationError("unsafe pair destination")
-    stage=Path(tempfile.mkdtemp(prefix=".asig-pair-",dir=path.parent)); published=[]; backups=[]
+    stage=Path(tempfile.mkdtemp(prefix=".asig-pair-",dir=path.parent)); published=[]; backups=[]; retain=False
     try:
         for i,(target,raw) in enumerate(((path,data),(side,metadata))):
             atomic_write(stage/str(i),raw)
@@ -67,12 +67,17 @@ def _publish_pair(path,data,side,metadata,overwrite=False):
             else: os.link(stage/str(i),target)
             published.append(target)
     except BaseException:
-        for target in reversed(published):
-            backup=next((b for t,b in backups if t==target),None)
-            if backup is not None: os.replace(backup,target)
-            else: target.unlink(missing_ok=True)
+        try:
+            for target in reversed(published):
+                backup=next((b for t,b in backups if t==target),None)
+                if backup is not None: os.replace(backup,target)
+                else: target.unlink(missing_ok=True)
+        except BaseException as exc:
+            retain=True
+            raise OSError("pair rollback failed; recover staged files at "+str(stage)) from exc
         raise
-    finally: shutil.rmtree(stage)
+    finally:
+        if not retain: shutil.rmtree(stage)
 
 def write_csv(s,path,overwrite=False):
     buf=io.StringIO(newline=""); w=csv.writer(buf)
@@ -209,7 +214,9 @@ def export_run(run,path,formats=("npz","csv"),overwrite=False,cancel=None):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
     if path.exists() and not overwrite: raise FileExistsError(path)
     if path.is_symlink() or path.exists() and not path.is_dir(): raise ValidationError("unsafe export destination")
-    if path.exists(): inspect_run(path)  # replace only a validated run bundle, never arbitrary user data
+    if path.exists():
+        previous=inspect_run(path)
+        if {f.name for f in path.iterdir()}!=set(previous["files"])|{"run.json"}: raise ValidationError("run destination contains unrelated files")
     allowed={"npz","csv","svg","png","npy","wav"}
     if set(formats)-allowed: raise ValidationError("unknown export format")
     temp=Path(tempfile.mkdtemp(prefix=".asig-run-",dir=path.parent))
@@ -267,7 +274,7 @@ def inspect_run(path):
     identity={k:v for k,v in m.items() if k not in ("run_id","outputs","files")}
     if digest(identity)!=m.get("run_id"): raise ValidationError("run identity mismatch")
     for f,h in m["files"].items():
-        if Path(f).name!=f or "/" in f or "\\" in f or (path/f).is_symlink() or sha(path/f)!=h:
+        if Path(f).name!=f or "/" in f or "\\" in f or (path/f).is_symlink() or not (path/f).is_file() or sha(path/f)!=h:
             raise ValidationError("artifact hash/path mismatch: "+f)
     return m
 

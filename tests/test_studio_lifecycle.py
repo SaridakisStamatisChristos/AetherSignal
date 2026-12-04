@@ -61,3 +61,17 @@ def test_stale_worker_and_event_loop(monkeypatch):
         assert np.percentile(np.diff(ticks),95)<=.1
     finally:
         release.set(); timer.stop(); w.dirty=False; w.close(); app.processEvents()
+
+def test_phasor_filter_layout_and_settings(tmp_path):
+    app=QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    w=Studio(catalog()["fm"])
+    w.node_items["y"].setPos(123,456)
+    assert w.project.document["views"]["positions"]["y"]==[123.,456.]
+    w.run(); wait(app,lambda:w.run_result is not None)
+    w.phasor_select.setCurrentText("y.out"); w.phasor_slider.setValue(20)
+    assert "Sample 20" in w.phasor_label.text()
+    w.change(catalog()["fir"]); w.run()
+    wait(app,lambda:w.run_revision==w.revision)
+    assert w.filter_a.count()>0
+    w.pin_filter(); assert "fs=8000" in w.filter_label.text()
+    w.dirty=False; w.close(); app.processEvents()
