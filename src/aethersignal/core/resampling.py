@@ -1,0 +1,24 @@
+"""Offline centered polyphase resampling; not streaming."""
+from math import gcd
+import numpy as np
+from scipy import signal as sp
+from .types import admit, ValidationError, ResourceLimit
+
+def resample(s,up,down,window=("kaiser",5.),padtype="constant"):
+    if type(up) is not int or type(down) is not int or min(up,down)<=0: raise ValidationError("positive integer ratio required")
+    g=gcd(up,down); up//=g; down//=g
+    if max(up,down)>10000: raise ResourceLimit("resampling factor limit")
+    n=(s.n*up+down-1)//down
+    admit(s.data.shape[0],n,arrays=4)
+    if isinstance(window,list) or isinstance(window,np.ndarray):
+        w=np.asarray(window,dtype=float)
+        if w.ndim!=1 or len(w)%2!=1 or len(w)>200001 or not np.all(np.isfinite(w)) or not np.allclose(w,w[::-1],rtol=1e-12,atol=1e-14):
+            raise ValidationError("custom filter must be odd symmetric real")
+        window=w
+    if padtype not in ("constant","line","mean"): raise ValidationError("unsupported padding")
+    y=sp.resample_poly(s.data,up,down,axis=-1,window=window,padtype=padtype)
+    return s.replace(y,clock=s.clock.converted(up,down))
+
+def decimate_naive(s,down):
+    if type(down) is not int or down<1: raise ValidationError("invalid factor")
+    return s.replace(s.data[:,::down],clock=s.clock.converted(1,down))
