@@ -12,7 +12,16 @@ def test_studio_smoke(tmp_path):
     while w.run_result is None and time.monotonic()<deadline:
         app.processEvents(); time.sleep(.01)
     assert w.run_result is not None, w.statusBar().currentMessage()
-    w.grab().save(str(tmp_path/"studio.png"))
+    path=os.environ.get("AETHERSIGNAL_EVIDENCE")
+    if path:
+        from pathlib import Path
+        evidence=Path(path); evidence.mkdir(parents=True,exist_ok=True)
+    else: evidence=tmp_path
+    assert w.grab().save(str(evidence/"studio-dark-1024.png"))
+    w.resize(1440,900); w.theme(); app.processEvents()
+    assert w.grab().save(str(evidence/"studio-light-1440.png"))
+    w.tabs.setCurrentWidget(w.graph); app.processEvents()
+    assert w.grab().save(str(evidence/"graph-light-1440.png"))
     w.dirty=False; w.close(); app.processEvents()
 
 def test_minmax_spike():
