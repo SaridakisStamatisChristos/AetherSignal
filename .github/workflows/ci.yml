@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: aethersignal-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   candidate:
     strategy:
@@ -15,6 +18,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
+      AETHERSIGNAL_RELEASE: '1'
+      AETHERSIGNAL_EVIDENCE: ${{ github.workspace }}/ci-evidence
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -30,6 +35,10 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: Install candidate
         run: python -m pip install ".[studio,export,dev]"
+      - name: Dependency consistency
+        run: python -m pip check
+      - name: Installed inventory
+        run: python tools/inventory.py --out ci-evidence
       - name: Environment
         run: |
           python -m aethersignal doctor --json
@@ -47,6 +56,27 @@ jobs:
           python -m aethersignal export outputs/chirp --format svg,png,npz,csv --out outputs/figures
       - name: Build distribution
         run: python -m build
+      - name: Generate native wheelhouse and hash lock
+        run: python tools/wheelhouse.py --out wheelhouse --profile studio
+      - name: Offline install and wrapper smoke (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash install.sh --profile studio --wheelhouse wheelhouse
+          bash aether.sh doctor --json
+          bash aether.sh validate demo.asig --json
+          bash aether.sh run demo.asig --out outputs/offline
+      - name: Offline install and wrapper smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\install.ps1 -Profile studio -Wheelhouse wheelhouse
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\aether.ps1 doctor --json
+          .\aether.ps1 validate demo.asig --json
+          .\aether.ps1 run demo.asig --out outputs/offline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Benchmark smoke
+        run: python benchmarks/run.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,3 +85,6 @@ jobs:
             results.xml
             outputs/
             dist/
+            ci-evidence/
+            wheelhouse/requirements.lock
+            wheelhouse/manifest.json

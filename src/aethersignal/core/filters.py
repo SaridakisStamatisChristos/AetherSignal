@@ -39,17 +39,21 @@ class FilterSpec:
 
 def design_fir(taps,cutoff_hz,fs,btype="lowpass",window="hann"):
     if type(taps) is not int or not 1<=taps<=16385: raise ValidationError("invalid tap count")
-    return FilterSpec(fs,sp.firwin(taps,cutoff_hz,fs=float(fs),pass_zero=btype,window=window),"fir","firwin: half amplitude cutoff")
+    try: coefficients=sp.firwin(taps,cutoff_hz,fs=float(fs),pass_zero=btype,window=window)
+    except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
+    return FilterSpec(fs,coefficients,"fir","firwin: half amplitude cutoff")
 
 def design_iir(family,order,btype,cutoff_hz,fs,rp=1.,rs=40.):
     if type(order) is not int or not 1<=order<=32: raise ValidationError("invalid order")
     if family not in ("butter","cheby1","cheby2","ellip"): raise ValidationError("invalid family")
-    a=sp.iirfilter(order,cutoff_hz,rp=rp,rs=rs,btype=btype,ftype=family,fs=float(fs),output="sos")
+    try: a=sp.iirfilter(order,cutoff_hz,rp=rp,rs=rs,btype=btype,ftype=family,fs=float(fs),output="sos")
+    except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
     return FilterSpec(fs,a,"sos",family)
 
 def notch(frequency_hz,q,fs):
     if not 0<frequency_hz<float(fs)/2 or not np.isfinite(q) or q<=0: raise ValidationError("invalid notch")
-    b,a=sp.iirnotch(frequency_hz,q,fs=float(fs))
+    try: b,a=sp.iirnotch(frequency_hz,q,fs=float(fs))
+    except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
     return FilterSpec(fs,sp.tf2sos(b,a),"sos","notch")
 
 def response(f,frequency_hz=None,mode="causal"):
@@ -71,8 +75,10 @@ def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None):
     admit(s.data.shape[0],s.n,arrays=4)
     a=np.array(f.coefficients,copy=True)
     if mode=="zero_phase":
+        if padlen is not None and (type(padlen) is not int or not 0<=padlen<s.n): raise ValidationError("invalid or too-long padding")
         if initial!="zero": raise ValidationError("offline padding determines initial state")
-        y=sp.filtfilt(a,[1.],s.data,axis=-1,padtype=padtype,padlen=padlen) if f.kind=="fir" else sp.sosfiltfilt(a,s.data,axis=-1,padtype=padtype,padlen=padlen)
+        try: y=sp.filtfilt(a,[1.],s.data,axis=-1,padtype=padtype,padlen=padlen) if f.kind=="fir" else sp.sosfiltfilt(a,s.data,axis=-1,padtype=padtype,padlen=padlen)
+        except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
     elif mode=="causal":
         if initial not in ("zero","steady"): raise ValidationError("invalid initial mode")
         if initial=="zero": y=sp.lfilter(a,[1.],s.data,axis=-1) if f.kind=="fir" else sp.sosfilt(a,s.data,axis=-1)

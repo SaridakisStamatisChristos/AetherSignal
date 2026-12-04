@@ -41,7 +41,7 @@ Windows PowerShell:
 .\aether.ps1 render outputs\chirp --scene chirp --duration 5 --fps 30 --size 1920x1080 --out outputs\chirp.mp4
 ```
 
-For headless use install the core profile; figures require the export extra. Prepare wheels on the target OS/Python using `python -m pip wheel --wheel-dir wheelhouse ".[studio,export]"` and include the build-system wheels, then install from that directory using the wheelhouse option. This is not yet a hash-locked offline distribution.
+For headless use install the core profile; figures require the export extra. Prepare wheels on the target OS/Python using `python -m pip install packaging` followed by `python tools/wheelhouse.py --out wheelhouse --profile studio`. Transfer the complete wheelhouse to the offline target, then install using the wheelhouse option. The lock hashes actual resolved wheels; platform matrices must still qualify these artifacts.
 
 ## SDK
 
@@ -66,4 +66,4 @@ Samples occur at t0+n/fs with rational clocks. FFT is unnormalized forward; one-
 
 ## Current limitations
 
-This candidate does not yet satisfy every numbered A–F gate. Asset bundles, full typed metadata inference, advanced graph UX, complete import/export parity, immutable metadata, license lock/SBOM, visual inspection, offline clean-install qualification and full benchmark evidence are outstanding. G–L remain reserved. No readiness or performance claim is implied.
+This candidate does not yet satisfy every numbered A–F gate. Remaining acceptance includes complete graph metadata and resource inference, additional instrument and experiment UX, generic exchange variants, version-specific license review, visual inspection, offline clean-install qualification and full benchmark evidence. G–L remain reserved. No readiness or performance claim is implied.
