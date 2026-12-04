@@ -212,7 +212,7 @@ class Studio(W.QMainWindow):
         defaults={"n":8000,"frequency_hz":440,"f0":100,"f1":1000,"taps":101,"cutoff_hz":1000,"fs":8000,"family":"butter","order":4,"btype":"lowpass","q":30,"up":1,"down":2,"fc":1000,"deviation":100,"samples":17}
         params={k:(defaults.get(k,0) if v.default is inspect.Parameter.empty else v.default) for k,v in inspect.signature(sig).parameters.items() if k not in excluded}
         if "clock" in excluded: params["fs"]={"num":8000,"den":1}
-        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params}); self.change(self.project.edited(d)); self.nodes.setCurrentRow(self.nodes.count()-1)
+        d["nodes"].append({"id":f"{kind}_{i}","kind":kind,"params":params}); self.change(self.project.edited(d)); self.select_graph(f"{kind}_{i}")
     def duplicate_node(self):
         d=self.project.document; src=next((x for x in d["nodes"] if x["id"]==self.selected()),None)
         if src is None: return

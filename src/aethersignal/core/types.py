@@ -29,7 +29,8 @@ def rational(value):
         value = Fraction(str(value))
     elif isinstance(value,bool): raise ValidationError("boolean is not a rational")
     else:
-        value = Fraction(value)
+        try: value = Fraction(value)
+        except (ValueError,TypeError,ZeroDivisionError,OverflowError) as exc: raise ValidationError("invalid rational") from exc
     if max(abs(value.numerator), value.denominator) >= 2**63:
         raise ValidationError("rational exceeds signed 64-bit bounds")
     return value
@@ -53,6 +54,7 @@ class Clock:
     @property
     def rate(self): return Fraction(self.num, self.den)
     def converted(self, up, down):
+        if type(up) is not int or type(down) is not int or min(up,down)<=0: raise ValidationError("positive integer clock conversion required")
         r = rational(self.rate * Fraction(up, down))
         return Clock(r.numerator, r.denominator, self.t0)
     def as_dict(self):
@@ -101,6 +103,8 @@ class Signal:
             raise ValidationError("expected numeric (channels,samples)")
         if not isinstance(self.clock, Clock): raise ValidationError("explicit Clock required")
         admit(*a.shape, arrays=2)
+        rational(self.clock.t0+(a.shape[1]-1)/self.clock.rate)
+        rational(a.shape[1]/self.clock.rate)
         a = a.astype("<c16" if np.iscomplexobj(a) else "<f8", copy=False)
         if not np.all(np.isfinite(a)): raise NumericalError("nonfinite samples")
         units = tuple(self.units)

@@ -26,7 +26,7 @@ def test_graph_rejects_bad_edges_and_cancel():
     d=catalog()["fourier"].document; d["edges"].append(d["edges"][0])
     with pytest.raises(ValidationError): Engine().validate(Project.from_dict(d))
     with pytest.raises(Cancelled): Engine().run(catalog()["fourier"],cancel=lambda:True)
-    d=catalog()["fourier"].document; d["nodes"][1]["params"]["fs"]={"num":4000}
+    d=catalog()["fourier"].document; next(n for n in d["nodes"] if n["id"]=="b")["params"]["fs"]={"num":4000}
     with pytest.raises(ValidationError): Engine().run(Project.from_dict(d))
 
 def test_signal_files(tmp_path):

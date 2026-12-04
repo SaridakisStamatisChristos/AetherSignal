@@ -41,3 +41,11 @@ def estimate_delay(x,y,normalization="raw"):
         k=int(lags[indices[0]])
         results.append({"valid":True,"lag_samples":k,"lag_seconds":k/float(x.clock.rate),"ambiguous":len(indices)>1})
     return results
+
+def convolution_result(x,h,mode="full"):
+    """Return exact crop relative to full linear convolution and declared units."""
+    a=convolution(x,h,mode)
+    start=0 if mode=="full" else (h.n-1)//2 if mode=="same" else min(x.n,h.n)-1
+    units=tuple(b if u=="1" else u if b=="1" else u+"*"+b for u,b in zip(x.units,h.units))
+    return {"values":a,"crop_start":start,"full_length":x.n+h.n-1,"mode":mode,
+            "sample_indices":np.arange(start,start+a.shape[-1]),"units":units}

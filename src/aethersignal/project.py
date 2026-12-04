@@ -19,8 +19,10 @@ def strict_json(data):
             d[k]=v
         return d
     def invalid(x): raise ValidationError("nonfinite JSON: "+x)
-    obj=json.loads(data,object_pairs_hook=pairs,parse_constant=invalid)
-    canonical(obj)
+    try:
+        obj=json.loads(data,object_pairs_hook=pairs,parse_constant=invalid)
+        canonical(obj)
+    except (ValueError,TypeError,UnicodeError,RecursionError) as exc: raise ValidationError("invalid JSON: "+str(exc)) from exc
     return obj
 
 def validate_document(d):
@@ -52,7 +54,35 @@ def validate_document(d):
         if not isinstance(a["shape"],list) or len(a["shape"])!=2 or any(type(v) is not int for v in a["shape"]): raise ValidationError("invalid asset shape")
         admit(*a["shape"],arrays=2)
         if a["dtype"] not in ("<f8","<c16"): raise ValidationError("unsupported canonical dtype")
+    for name in ("views","extensions"):
+        if name in d and not isinstance(d[name],dict): raise ValidationError("invalid "+name)
     canonical(d)
+
+def normalize_document(d):
+    """Canonical defaults and stable ordering, preserving explicit output order."""
+    from .engine import REGISTRY, clock
+    import inspect
+    # Round-trip to detach caller state and normalize tuples to JSON arrays.
+    d=strict_json(canonical(d))
+    validate_document(d)
+    for name,default in (("assets",[]),("views",{}),("extensions",{})): d.setdefault(name,default)
+    for node in d["nodes"]:
+        kind=node["kind"]
+        if kind not in REGISTRY: raise ValidationError("unknown node kind: "+kind)
+        _,_,_,signature,excluded=REGISTRY[kind]
+        params=inspect.signature(signature).parameters
+        p=node["params"]
+        allowed=set(params)-excluded
+        needed={k for k in allowed if params[k].default is inspect.Parameter.empty}
+        if "clock" in excluded: allowed.add("fs"); needed.add("fs")
+        if set(p)-allowed or needed-set(p): raise ValidationError("invalid parameter fields: "+node["id"])
+        for k,v in params.items():
+            if k not in excluded and v.default is not inspect.Parameter.empty: p.setdefault(k,v.default)
+        if "clock" in excluded: p["fs"]=clock(p["fs"]).as_dict()
+    d["nodes"].sort(key=lambda n:n["id"])
+    d["edges"].sort(key=lambda e:(e["target"],e["source"]))
+    d["assets"].sort(key=lambda a:a["id"])
+    return strict_json(canonical(d))
 
 def atomic_write(path, data, overwrite=False):
     path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
@@ -95,7 +125,7 @@ class Project:
     _assets: tuple = ()
     @classmethod
     def from_dict(cls,d,assets=None):
-        validate_document(d)
+        d=normalize_document(d)
         assets={} if assets is None else dict(assets)
         declared={a["id"]:a for a in d.get("assets",[])}
         if set(assets)!=set(declared): raise ValidationError("asset manifest/content mismatch")
@@ -129,6 +159,7 @@ class Project:
                         raise ValidationError("unsafe archive member")
                     seen.add(m.filename.casefold()); total+=m.file_size
                     if m.file_size>256*2**20 or total>MAX_BYTES or m.file_size>max(1,m.compress_size)*1000: raise ResourceLimit("archive expansion limit")
+                if "project.json" not in {m.filename for m in z.infolist()}: raise ValidationError("missing project manifest")
                 info=z.getinfo("project.json")
                 if info.file_size>MAX_JSON: raise ResourceLimit("project size")
                 with z.open(info) as f: d=strict_json(f.read(MAX_JSON+1))
@@ -142,9 +173,12 @@ class Project:
             manifest=path/"project.json" if path.is_dir() else path
             with manifest.open("rb") as f: d=strict_json(f.read(MAX_JSON+1))
             validate_document(d)
+            total=0
             for a in d.get("assets",[]):
                 f=root/a["path"]
                 if f.is_symlink() or f.parent.is_symlink() or not f.resolve().is_relative_to(root.resolve()) or f.stat().st_size>256*2**20: raise ValidationError("unsafe asset path")
+                total+=f.stat().st_size
+                if total>MAX_BYTES: raise ResourceLimit("project asset budget")
                 assets[a["id"]]=f.read_bytes()
         return cls.from_dict(d,assets)
     def save(self,path,overwrite=False):

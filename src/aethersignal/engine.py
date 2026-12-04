@@ -151,11 +151,11 @@ def compile_project(project):
             if kind=="welch":
                 hop=p.get("hop",128)
                 if type(hop) is not int or not 1<=hop<=segment: raise ValidationError("invalid Welch hop")
-            m=p.get("nfft") or segment
+            m=segment if p.get("nfft") is None else p["nfft"]
             if type(m) is not int or m<segment: raise ValidationError("invalid nfft")
             admit(x[3],m,arrays=5); retained=m*(24*x[3]+8); temporary=m*x[3]*80
         elif typ=="timefreq":
-            x=ins["in"]; n=x[1]; length=p.get("length",256); hop=p.get("hop",64); m=p.get("nfft") or length
+            x=ins["in"]; n=x[1]; length=p.get("length",256); hop=p.get("hop",64); m=length if p.get("nfft") is None else p["nfft"]
             if any(type(v) is not int for v in (length,hop,m)) or not 1<=hop<=length<=n or m<length: raise ValidationError("invalid STFT dimensions")
             frames=n//hop+2*length//hop+4
             retained=frames*m*x[3]*24+n*x[3]*16; temporary=frames*m*x[3]*40
@@ -228,5 +228,6 @@ class Engine:
             if progress: progress(index+1,len(order))
         if cancel and cancel(): raise Cancelled("run cancelled")
         meta={"schema":"aethersignal.run/1.0","project":d,"project_hash":project.hash,"root_seed":d["root_seed"],"numpy":np.__version__,"scipy":scipy.__version__,"platform":platform.platform(),"workers":1,"backend":"cpu","node_hashes":hashes,"status":"complete"}
+        meta["normalized_project_hash"]=project.hash
         run_id=digest(meta); meta["run_id"]=run_id
         return RunResult(run_id,MappingProxyType({k+".out":cache[k] for k in selected}),freeze(meta),project)

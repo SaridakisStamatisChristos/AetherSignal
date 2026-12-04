@@ -29,6 +29,6 @@ def test_zero_phase_short():
 
 def test_graph_rejects_allocation_before_run():
     p=catalog()["chirp-stft"]; d=p.document
-    d["nodes"][0]["params"]["n"]=2**22
-    d["nodes"][1]["params"]["hop"]=1
+    next(n for n in d["nodes"] if n["id"]=="x")["params"]["n"]=2**22
+    next(n for n in d["nodes"] if n["id"]=="t")["params"]["hop"]=1
     with pytest.raises(ResourceLimit): Engine().validate(p.edited(d))
