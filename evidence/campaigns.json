@@ -1,218 +1,510 @@
 {
   "schema": "aethersignal.campaigns/1",
   "scope": "A–F",
+  "release_status": "PRE_RELEASE_NOT_QUALIFIED",
+  "implementation_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+  "group_count": 30,
+  "verified_groups": 0,
+  "partial_groups": 30,
+  "accepted_deviations": [],
+  "evidence": {
+    "predecessor_ubuntu311": {
+      "revision": "cb04551b154a2d340d9ee33622d426048135e6ea",
+      "run_id": 47338529970,
+      "job_id": 145060027463,
+      "platform": "Ubuntu 24.04 / Python 3.11",
+      "tests_passed": 76,
+      "conclusion": "success",
+      "artifact_id": 15842596150,
+      "qualification": "Predecessor only; never transferred to final revision."
+    }
+  },
   "groups": [
     {
       "id": "A1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Repository baseline, dependency admission and scripts",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "fresh venv installs core and full extras on both baseline OSes using documented commands; `python -m aethersignal doctor --json` returns correct capability fields and core-only import succeeds without Qt; paths with spaces work.",
+      "falsification": "unavailable FFmpeg, unsupported Python, interrupted install, optional dependency absent; explicit nonzero statuses without corrupting existing environment. Actual matrix evidence deferred to F5 if unavailable now.",
+      "remaining": "Core-only clean matrix, paths with spaces and interrupted-install recovery; version-specific redistribution review.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "A2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Typed clocks, units and immutable signals",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "44100→48000 rational rate arithmetic exact, `N=1` has last time t0 and duration 1/fs; two-channel complex data round-trip, input mutation cannot change published signal; incompatible units or clocks fail. Property tests on 500 seeded rational clocks compare against Fraction.",
+      "falsification": "negative/zero fs, denominator zero, nonfinite sample, object dtype, excessive allocation, duplicate channel name, origin overflow and incompatible channel broadcasting.",
+      "remaining": "Seeded 500-clock property campaign and complete overflow, broadcast and allocation falsification.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "A3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Project schema, migration and secure storage",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "sample project save-load preserves normalized manifest hash and assets, Unicode paths and filenames on both OSes; simulated failure before replace leaves old project byte-identical; unknown major version reports unsupported.",
+      "falsification": "traversal ZIP, duplicate case-sensitive names, symlink, oversized archive, duplicate JSON key, NaN and missing asset/hash mismatch; no write outside target directory.",
+      "remaining": "Migration dispatch/original preservation, atomic-save fault injection, cross-platform Unicode and full archive attack matrix.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "A4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Typed graph compiler and batch executor",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "branch fan-out computed once; two reordered equivalent manifests give same node results with stable seed; graph cycle and missing input rejected before allocation; incompatible rate requires explicit conversion; unused nodes not executed.",
+      "falsification": "missing output, duplicate edge, mixed dtype/units, invalid parameter, malformed reference and cancellation at node boundary; stale cache not reused after parameter change.",
+      "remaining": "Complete parameter schema/default normalization, cache/fan-out/reordered-manifest oracles and cancellation/resource stress.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "A5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Headless vertical slice and baseline evidence",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "documented command runs example offline from clean venv and exports expected pointwise sum/multiply (direct cosine oracle error ≤1e-12); run manifests record hashes and seeds, replay matches tolerance; invalid project returns code 2 and no committed run.",
+      "falsification": "nonwritable output, existing directory conflict, corrupted data, user interruption. Package imports no UI; all A checks recorded before B.",
+      "remaining": "Exact two-tone end-to-end CLI oracle and complete filesystem/interruption exit-code matrix.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "B1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Waveforms, chirps and stochastic sources",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "impulse/step exact at requested sample index, sine/chirp match direct formula max error ≤1e-10 for 4096 samples; 100k real normal samples at fixed seed mean within 5σ/√N and variance within 3%; complex variance within 3%, real/imag variances equal within 5%; same node seed replay.",
+      "falsification": "fs equality boundary, invalid harmonic count, noise negative variance, pathological high phase growth; distinguish sampled square wave from filtered synthesis.",
+      "remaining": "All periodic waveform families and harmonic boundary/statistical generator fixtures must be independently qualified.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "B2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "DFT, FFT, amplitude and phase",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "direct complex DFT at lengths 7, 8, 31, 32 agrees ≤1e-11 relative; real and complex round-trip at odd/even lengths and zero padding; real coherent tones, DC and Nyquist amplitude recovered within 1e-10; odd last bin doubled.",
+      "falsification": "complex passed to one-sided transform, nfft<N, zero coherent gain, all-zero phase, shifted coordinates mismatched; no PSD conflation.",
+      "remaining": "Complete odd/even/zero padding, window gain, phase and shift oracle matrix on final revision.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "B3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Periodogram, Welch and spectral statistics",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "Parseval identity under boxcar and Hann for random real/complex records ≤1e-10 relative, both parities; Welch equals explicit average of three independent direct small-segment periodograms within 1e-10; Hann ENBW on periodic N=1024 is 1.5 bins.",
+      "falsification": "all-zero spectrum, one segment, too-long segments, overlap=length, zero power reference, leakage/padding; reject hidden detrending or accidental average of log powers.",
+      "remaining": "Independent Welch segment averaging, exact ENBW and full density/bin-power adversarial matrix.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "B4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Convolution, correlation, delay and basic metrics",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "hand-calculated sequences `[1,2]*[3,4]=[3,10,8]`; direct complex sums match production for unequal lengths; impulse delayed 17 samples produces signed lag +17 when x is delayed relative to y; RMS of coherent unit cosine is 1/√2.",
+      "falsification": "zero-energy normalization, empty arrays, ambiguous periodic lag, incompatible rate/unit, large arrays and crop alignment.",
+      "remaining": "Crop metadata and complex correlation/convolution, ambiguous lag and zero-energy test coverage.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "B5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Sampling, spectral lab and independent regression",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "EX01 folded frequency 500 Hz; EX02 isolated coherent peaks recover amplitudes; EX03 Hann ENBW and documented leakage; EX04 seeded integrated PSD matches time-domain segment power within 1e-10; EX08 delay sign matches planted shift. All defaults run offline and changed parameters change actual data.",
+      "falsification": "plot-only fixtures, fixed result files, stale revisions, input above Nyquist without permission. Preserve evidence and editable project examples.",
+      "remaining": "All experiment-specific independently asserted metrics, editable parameter variations and numerical evidence.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "C1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "FIR design and causal response",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "101-tap Hann low-pass fs=8kHz cutoff=1kHz has DC gain near 1 (≤1e-10 error with scaling), response at 2kHz below −40 dB, group delay 50 samples away from zeros; impulse equals taps; direct recurrence agrees ≤1e-10.",
+      "falsification": "even high-pass with Nyquist passband, invalid cutoff, huge order, nonsymmetric taps mislabeled linear phase, boundary crop confusion.",
+      "remaining": "Independent FIR design response, parity, impulse/step and unit qualification for all design modes.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "C2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "IIR families, SOS stability and analysis",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "fourth-order Butterworth at 1kHz/fs8kHz gives −3.0103 dB within 0.02 dB at cutoff; notch centered 50 Hz fs=1kHz Q=30 attenuation at center below −60 dB on analytic evaluation; all poles strictly inside circle; direct low-order complex evaluation matches response.",
+      "falsification": "pole exactly/on outside unit circle, zero a0, ill-conditioned high order, band edges swapped, nonfinite coefficients; no unstable internal cancellation accepted.",
+      "remaining": "All IIR family and pole/zero stability/reference response fixtures on candidate revision.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "C3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Filtering states, offline zero phase and transients",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "first-order y[n]=0.5x[n]+0.5y[n−1] unit step matches 1−0.5^(n+1); causal output retains t0/length; interior coherent tone forward-backward amplitude agrees |H|² within 0.5% for long record; impulse response causal before impulse index.",
+      "falsification": "too short for pad, initial-state shape mismatch, noncausal operation mislabeled streaming, DC drift and edge artifacts hidden from export.",
+      "remaining": "Complete explicit-state, steady-state, transient and forward-backward independent oracles.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "C4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Rational resampling and anti-aliasing",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "48→16 kHz, N=48000 gives Nout=16000 and t0 unchanged; interior 1kHz tone amplitude error <0.5% with selected default filter; 12kHz input alias component suppressed >50 dB using default Kaiser β=5 and zero extension, trim 100 output samples at each end and measure coherent projected amplitude at 4 kHz; small explicit upsample/filter/downsample oracle with matching centering and scaling.",
+      "falsification": "ratio zero, large coprime factors, N=1, noninteger input rate, complex and multichannel handling, no unannounced periodic boundary assumption.",
+      "remaining": "Exact clock and independent polyphase/anti-aliasing response oracle across rational factors and boundary modes.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "C5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Filter experiments and integrated graph pipeline",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "EX05 delay matches symmetry, EX06 notch reduces interior 50 Hz component ≥30 dB without distorting 100 Hz >1 dB for declared signal and trim, EX07 anti-alias gate as C4; direct SDK pipeline matches graph numerical output.",
+      "falsification": "wrong fs on filter, clock mismatch after resampling, response-vs-applied-mode mismatch, stale design after parameter edit; verify emitted filter coefficients actually used.",
+      "remaining": "Filter experiment expected metrics and parameter-change integration evidence.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "D1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Analytic signal, AM and mixing",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "coherent cosine analytic signal matches exp(jωn) within 1e-10 on integer periods; AM μ=.5 unit carrier unit message produces amplitude 1 at fc and .25 at each sideband (coherent fixture), envelope matches `1+.5m` within 1e-8 under spectral separation.",
+      "falsification": "overmodulation, complex Hilbert input, carrier at DC/Nyquist, incompatible clocks and phase misalignment; do not claim envelope recovery outside assumptions.",
+      "remaining": "Full analytic-signal, AM sideband and mixing/demodulation independent fixture suite.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "D2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "FM and instantaneous frequency",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "constant 123Hz complex tone at fs=8kHz measured within 1e-8 Hz; seeded smooth message with fc=1kHz deviation=100Hz reconstructed from complex phase within 1e-9 relative after known scaling; N−1 values at original interval starts.",
+      "falsification": "phase increment at or above π, zero magnitude, N=1, negative deviations, noisy phase wraps; do not silently unwrap aliased increments.",
+      "remaining": "FM phase conventions, edge and ambiguous frequency mask qualification on final revision.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "D3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "STFT, calibrated spectrogram and inverse",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "random real/complex signals including odd N and M reconstructed norm-relative ≤1e-10 for invertible Hann overlap; direct DFT of interior frame matches phase convention ≤1e-10; stationary coherent tone peak within bin and chirp ridge interior within one bin on specified slow-chirp fixture.",
+      "falsification": "noninvertible window/hop, phase discarded, incompatible coefficient shapes, one-sided complex, boundary frames and floor/phase masking.",
+      "remaining": "Independent STFT phase/ridge, frame boundary and inverse matrix on final revision.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "D4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Ideal digital symbol modulation",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "zero-noise all symbol patterns round-trip exactly; at Eb/N0=4dB BPSK and QPSK BER lies within predeclared five-sigma binomial band of Q(√(2Eb/N0)) over ≥200k independent bits; report count and interval, not exact equality.",
+      "falsification": "odd bit count, unknown mapping, incorrect noise scaling, zero reference EVM, clipped samples and reused random streams.",
+      "remaining": "Complete ideal symbol mapping, BER/EVM/noise statistics and invalid input oracle matrix.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "D5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Experiment runner, sweeps and complete catalog",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "run all examples via CLI and SDK with independently asserted numeric invariants; sweep AM μ over .2,.5,.8 and measure sideband proportionality ≤1e-8; repeat sweep reproduces within tolerance; one invalid point fails only that point and overall status reflects partial result.",
+      "falsification": "stale run reused, duplicate parameter values, excessive sweep size, cancellation midway; preserve completed points without representing partial run as complete.",
+      "remaining": "All twelve CLI/SDK numeric invariants, sweep proportionality, partial-result and cancellation scenarios.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "E1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Workspace, project lifecycle and responsive layout",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "Qt end-to-end test creates, opens, edits, saves and reloads EX01; changed parameters persist and unsaved edits warn; 1024×768 and 1440×900 screenshots show no clipped primary controls, both themes.",
+      "falsification": "Unicode path, unsaved close, missing optional encoder, corrupt recent project, DPI 150%, offline startup. Core-only installation remains usable via CLI.",
+      "remaining": "Full lifecycle, save confirmation, undo and human review of both themes at both specified sizes.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "E2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Interactive graph and parameter inspector",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "user builds two-tone mixer from empty project, runs and obtains ±220/1100 Hz products (or one-sided 220/1100 Hz) at .5 peak amplitude each; undo and redo restores graph hash; invalid rate connection blocked with actionable explanation.",
+      "falsification": "cycles, orphaned edges, duplicate identifiers, invalid partial numeric text, inspector changes while job runs. No fake node types.",
+      "remaining": "Build-from-empty mixer test, synchronized inspector/undo and all edge/edit adversarial scenarios.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "E3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Oscilloscope, spectra and filter-design instruments",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "cursor reads exact planted sample value; single-sample spike survives 100k→1000-pixel envelope; changing dB reference changes display by expected 20/10 log factor but leaves linear array unchanged; notch pole diagram matches filter metadata.",
+      "falsification": "zero/negative log inputs, complex channel selection, extreme zoom, missing phase, Nyquist edge, plot stale state. Compare exported plot data against numerical result.",
+      "remaining": "Sample/delta cursor, filter compare and decimation spike tests plus all plotted-data calibration oracles.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "E4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Time-frequency, modulation and experiment comparison",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "EX11 cursor at interior selected frame maps exactly to stored time, ridge agrees D3; constellation decisions and counts match D4; compare two spectra with same reference and axes; switching views never recomputes or mutates data.",
+      "falsification": "padding frames, unequal clocks, color scale clipping, large matrices, wrong axis orientation and invalid EVM. Provide human-reviewed reference screenshots for both themes.",
+      "remaining": "Complete comparison/sweep and phasor instruments; synchronized frame and human screenshot qualification.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "E5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Job lifecycle, polish and usability qualification",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "simulate slow job then edit and run newer revision; old result cannot replace new display; cancel prevents committed result; UI event loop remains responsive under admitted workloads (measure p95 heartbeat gap ≤100 ms on baseline machine, report actual); every EX01–EX12 reachable, editable and runnable.",
+      "falsification": "rapid repeated clicks, window close mid-job, worker exception, invalid project, resource exhaustion, missing dependency. Verify no zombie worker or temporary artifact leak.",
+      "remaining": "Full job lifecycle stress, cancellation and responsiveness p95 measurement; usability/accessibility audit.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "F1",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Scientific import/export and data integrity",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "real/complex multichannel NPZ round-trip bit-exact for finite float64 samples; CSV within 1 ULP on selected fixture and exact metadata; signed16 WAV ±1 LSB quantization bound for representable range; clip counts accurate; unknown fs requires user input.",
+      "falsification": "malformed header, truncated data, object pickle, large shape declaration, complex WAV without mapping, duplicate channels and nonuniform timestamps.",
+      "remaining": "Full import wizard/PCM provenance, standalone NPY and complete bit/ULP/LSB and malformed input qualification.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "F2",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Publication figures and deterministic scientific movies",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "parse SVG and verify axes/labels and vector curve primitives, PNG decodes requested dimensions; 5-second 30fps 1080p chirp scene produces 150 decodable frames with correct duration tolerance and cursor progression; compare first/middle/last unencoded frames with oracle scene state.",
+      "falsification": "missing encoder, output conflict, process failure, odd dimensions incompatible with pixel format, missing font, cancel and disk-full simulation; no fabricated video artifact.",
+      "remaining": "Complete scene/frame oracle, vector primitives, cancellation/process and disk failure qualification.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "F3",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Versioned Aether exchange adapters",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "export/import fixture preserving rate, axes, units, complex convention and hashes; reject unsupported version and mismatched checksum; map AetherControl sampled response to Signal without changing clock; field data with incompatible rank rejected.",
+      "falsification": "absent sibling engine, invalid units, version skew, malicious asset paths. Report fixture-tested vs actually cross-repository tested separately; no required dependency on sibling applications.",
+      "remaining": "Full independent exchange consumer fixtures; grid/math/research schema parity and actual sibling testing not claimed.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "F4",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Installation, offline usage and documentation",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "fresh full profile install on Windows and Ubuntu, unplug/network deny then open/run/export EX11; SDK examples and README commands execute exactly; core profile without Qt works; doctor detects and explains missing FFmpeg; lock and SBOM account for actual imports and binaries.",
+      "falsification": "path with spaces, read-only cwd, old project schema, no internet during offline install from prepared wheelhouse, clean upgrade from previous candidate.",
+      "remaining": "Full final-revision Windows/Ubuntu clean/offline profile matrix, actual screenshot review, recovery and dependency/license audit.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     },
     {
       "id": "F5",
-      "status": "UNVERIFIED",
-      "source": "Master Implementation Handoff",
-      "acceptance": "All corresponding numbered handoff gates",
-      "evidence": []
+      "title": "Independent assurance and v1.0 gate",
+      "status": "PARTIAL",
+      "source": "docs/AetherSignal-Master-Implementation-Handoff.md",
+      "acceptance": "all 30 A–F groups VERIFIED or explicit user-accepted deviation (not silent pass), Windows/Ubuntu supported Python matrix green at candidate revision, no known critical numerical/data-loss defect; performance targets reported with measured results and deficits clearly marked.",
+      "falsification": "re-run withheld fixtures and compare independent mathematical oracles; inspect tests for shared implementation, benchmark warm-cache substitution, skipped required jobs, UI-only claims. If any hard gate fails, retain pre-release status and repair; no automatic merge/release.",
+      "remaining": "All group gates remain open; final SHA matrix, independent assurance, reference benchmark qualification and owner license decision.",
+      "candidate_revision": "1070b7acaae47b78a5f75aa1eaecb387dc2359a6",
+      "evidence": [
+        {
+          "ref": "predecessor_ubuntu311",
+          "scope": "Supporting integration evidence only; not full gate verification."
+        }
+      ]
     }
   ],
-  "release": "not qualified",
-  "notes": "Initial ledger; no group closed by file presence."
+  "decisions": [
+    "Empty repository initialized with minimal README baseline before branching.",
+    "Overlapping implementation increments; not all upstream acceptance gates were closed before downstream implementation. This is an explicit process deviation, not an accepted gate waiver.",
+    "No project license assigned because handoff requires owner authorization.",
+    "No G–L implementation or merge authorized."
+  ]
 }
