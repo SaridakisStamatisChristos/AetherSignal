@@ -49,7 +49,7 @@ class Studio(W.QMainWindow):
         self.resize(1440,900); self.setMinimumSize(900,620)
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="asig")
         self.bridge=Bridge(self); self.bridge.completed.connect(self.finished); self.bridge.progress.connect(self.progress); self.bridge.auxiliary.connect(self.auxiliary_finished)
-        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
+        self.token=0; self.pending=None; self.positions={}; self.node_items={}; self.edge_items=[]; self.cursors=[]; self.stop=threading.Event(); self.run_result=None; self.run_revision=-1; self.revision=0; self.history=[]; self.future=[]; self.dirty=False; self.path=None; self.dark=True; self.baseline=None; self.sweep_rows=[]; self.active_kind=None; self.closing=False; self.phasor_signals={}; self.phasor_bound=1.; self.copy_buffer=None; self.settings=QtCore.QSettings("AetherLab","AetherSignal")
         import os
         if os.environ.get("AETHERSIGNAL_TEST_SETTINGS"): self.settings=QtCore.QSettings(os.environ["AETHERSIGNAL_TEST_SETTINGS"],QtCore.QSettings.Format.IniFormat)
         self.examples=catalog(); self.project=project or self.examples["fourier"]
@@ -61,7 +61,7 @@ class Studio(W.QMainWindow):
         self.reference=W.QDoubleSpinBox(); self.reference.setDecimals(6); self.reference.setRange(.000001,1e9); self.reference.setValue(1); self.reference.setPrefix("Ref "); self.reference.valueChanged.connect(self.redisplay); self.toolbar.addWidget(self.reference)
         self.channel=W.QComboBox(); self.channel.addItems(["All channels"]+[str(i) for i in range(1,17)]); self.channel.setAccessibleName("Display channel"); self.channel.currentIndexChanged.connect(self.redisplay)
         self.log_frequency=W.QCheckBox("Positive log f"); self.log_frequency.stateChanged.connect(self.redisplay)
-        self.auto_run=W.QCheckBox("Auto-run"); self.auto_run.setToolTip("Debounced execution after edits")
+        self.auto_run=W.QCheckBox("Auto-run"); self.auto_run.setAccessibleName("Debounced automatic execution"); self.auto_run.setToolTip("Debounced execution after edits")
         self.edit_timer=QtCore.QTimer(self); self.edit_timer.setSingleShot(True); self.edit_timer.setInterval(350); self.edit_timer.timeout.connect(self.run)
         self.progressbar=W.QProgressBar(); self.progressbar.setMaximumWidth(110); self.toolbar.addWidget(self.progressbar)
         self.tabs=W.QTabWidget(); self.setCentralWidget(self.tabs)
@@ -111,7 +111,7 @@ class Studio(W.QMainWindow):
         b=W.QPushButton("Fit graph"); b.clicked.connect(lambda:self.view.autoRange(padding=.15)); l.addWidget(b)
         b=W.QPushButton("Copy selection"); b.clicked.connect(self.copy_nodes); l.addWidget(b)
         b=W.QPushButton("Paste selection"); b.clicked.connect(self.paste_nodes); l.addWidget(b)
-        self.dock("Library & nodes",left,QtCore.Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.library_dock=self.dock("Library & nodes",left,QtCore.Qt.DockWidgetArea.LeftDockWidgetArea,scroll=True)
         right=W.QWidget(); layout=W.QVBoxLayout(right)
         layout.addWidget(W.QLabel("NODE PARAMETERS"))
         layout.addWidget(self.channel); layout.addWidget(self.log_frequency); layout.addWidget(self.auto_run)
@@ -120,8 +120,9 @@ class Studio(W.QMainWindow):
         b=W.QPushButton("Apply fields"); b.clicked.connect(self.apply_fields); layout.addWidget(b)
         self.params=W.QPlainTextEdit(); self.params.setAccessibleName("Advanced JSON parameters"); self.params.setMaximumHeight(110)
         advanced=W.QGroupBox("Advanced JSON"); advanced.setCheckable(True); advanced.setChecked(False)
-        al=W.QVBoxLayout(advanced); al.addWidget(self.params)
-        b=W.QPushButton("Apply JSON"); b.clicked.connect(self.apply_params); al.addWidget(b); layout.addWidget(advanced)
+        al=W.QVBoxLayout(advanced); advanced_body=W.QWidget(); abl=W.QVBoxLayout(advanced_body); abl.setContentsMargins(0,0,0,0); abl.addWidget(self.params)
+        b=W.QPushButton("Apply JSON"); b.clicked.connect(self.apply_params); abl.addWidget(b); al.addWidget(advanced_body)
+        advanced_body.setVisible(False); advanced.toggled.connect(advanced_body.setVisible); layout.addWidget(advanced)
         layout.addWidget(W.QLabel("CONNECT TYPED PORTS")); self.src=W.QComboBox(); self.dst=W.QComboBox(); self.dst.currentTextChanged.connect(self.ports)
         self.port=W.QComboBox()
         for x in (self.src,self.dst,self.port): layout.addWidget(x)
@@ -129,9 +130,10 @@ class Studio(W.QMainWindow):
         self.edges=W.QListWidget(); layout.addWidget(self.edges)
         b=W.QPushButton("Remove edge"); b.clicked.connect(self.remove_edge); layout.addWidget(b)
         b=W.QPushButton("Toggle selected output"); b.clicked.connect(self.toggle_output); layout.addWidget(b)
-        self.dock("Inspector",right,QtCore.Qt.DockWidgetArea.RightDockWidgetArea)
-        bottom=W.QWidget(); bl=W.QVBoxLayout(bottom); self.log=W.QListWidget(); self.log.setMaximumHeight(100); bl.addWidget(self.log)
-        self.dock("Run history and diagnostics",bottom,QtCore.Qt.DockWidgetArea.BottomDockWidgetArea)
+        self.inspector_dock=self.dock("Inspector",right,QtCore.Qt.DockWidgetArea.RightDockWidgetArea,scroll=True)
+        bottom=W.QWidget(); bl=W.QVBoxLayout(bottom); self.log=W.QListWidget(); self.log.setMaximumHeight(70); bl.addWidget(self.log)
+        self.history_dock=self.dock("Run history and diagnostics",bottom,QtCore.Qt.DockWidgetArea.BottomDockWidgetArea)
+        self.history_dock.setMaximumHeight(105)
         self.setStyleSheet("QMainWindow,QWidget {background:#162235;color:#e5edf8} QPlainTextEdit,QListWidget,QComboBox {background:#0d1725;color:#e5edf8} QPushButton,QToolButton {padding:5px;} QDockWidget::title {background:#23364d;padding:5px;}")
         self.positions=dict(self.project.document.get("views",{}).get("positions",{}))
         self.refresh(); self.theme_plots()
@@ -140,8 +142,15 @@ class Studio(W.QMainWindow):
         if isinstance(state,QtCore.QByteArray): self.restoreState(state)
         for entry in self.settings.value("run_history",[],type=list): self.log.addItem(str(entry))
         self.statusBar().showMessage("CPU • offline • exact rational sample clocks")
-    def dock(self,title,widget,area):
-        d=W.QDockWidget(title,self); d.setObjectName(title); d.setWidget(widget); self.addDockWidget(area,d); return d
+    def dock(self,title,widget,area,scroll=False):
+        d=W.QDockWidget(title,self); d.setObjectName(title)
+        if scroll:
+            scroll_area=W.QScrollArea(); scroll_area.setWidgetResizable(True); scroll_area.setFrameShape(W.QFrame.Shape.NoFrame)
+            scroll_area.setWidget(widget); scroll_area.setAccessibleName(title+" scrollable controls")
+            widget.layout().setSizeConstraint(W.QLayout.SizeConstraint.SetMinimumSize)
+            d.setWidget(scroll_area)
+        else: d.setWidget(widget)
+        self.addDockWidget(area,d); return d
     def error(self,e): self.log.addItem(str(e)); self.statusBar().showMessage(str(e),10000)
     def confirm(self):
         return not self.dirty or W.QMessageBox.question(self,"Unsaved project","Discard unsaved edits?")==W.QMessageBox.StandardButton.Yes
@@ -149,7 +158,7 @@ class Studio(W.QMainWindow):
         if remember: self.history.append(self.project); self.future.clear()
         self.project=p; self.positions=dict(p.document.get("views",{}).get("positions",{})); self.revision+=1; self.token+=1; self.stop.set()
         if self.pending is not None: self.pending.cancel()
-        self.dirty=True; self.refresh(); self.statusBar().showMessage("Project edited — previous output is stale")
+        self.active_kind=None; self.dirty=True; self.refresh(); self.statusBar().showMessage("Project edited — previous output is stale")
         if self.auto_run.isChecked() and self.complete_graph(p): self.edit_timer.start()
     def undo(self):
         if self.history:
@@ -362,16 +371,16 @@ class Studio(W.QMainWindow):
         if self.active_kind=="Sweep" and self.pending is not None and not self.pending.cancel():
             self.statusBar().showMessage("Cancelling sweep — completed points will be retained")
             return
-        self.token+=1
+        self.token+=1; self.active_kind=None; self.progressbar.setValue(0)
         if self.pending is not None: self.pending.cancel()
         self.statusBar().showMessage("Cancelled — last completed result retained")
     def finished(self,token,result,error):
         if token!=self.token: return
         self.active_kind=None
-        if error: self.error(error); return
-        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.settings.setValue("run_history",[self.log.item(i).text() for i in range(max(0,self.log.count()-50),self.log.count())]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.update_extra_instruments(); self.tabs.setCurrentWidget(self.plot_scroll)
+        if error: self.progressbar.setValue(0); self.error(error); return
+        self.run_result=result; self.run_revision=self.revision; self.progressbar.setValue(100); self.log.addItem("Completed "+result.run_id[:16]); self.settings.setValue("run_history",[self.log.item(i).text() for i in range(max(0,self.log.count()-50),self.log.count())]); self.render(); self.comparison_select.clear(); self.comparison_select.addItems([k for k,v in result.outputs.items() if isinstance(v,Spectrum)]); self.update_extra_instruments(); self.tabs.setCurrentWidget(self.plot_scroll); self.statusBar().showMessage("Completed "+result.run_id[:16]+" — CPU snapshot")
     def redisplay(self,*args):
-        if self.run_result is not None: self.render(); self.draw_comparison()
+        if self.run_result is not None: self.render(); self.draw_comparison(); self.phasor_reset()
     def link_cursor(self,plot,position):
         cur=pg.InfiniteLine(pos=position,movable=True,pen="#f6b95d"); plot.addItem(cur); self.cursors.append(cur)
         def sync(line):
@@ -381,7 +390,7 @@ class Studio(W.QMainWindow):
         cur.sigPositionChanged.connect(sync); return cur
     def render(self):
         self.cursors=[]; self.plots.clear(); lines=[]; i=0
-        colors=["#46c7e9","#f6b95d","#b8a5ee","#65caa3"]
+        colors=["#46c7e9","#f6b95d","#b8a5ee","#65caa3"] if self.dark else ["#00769c","#a95b00","#7440b0","#187d5d"]
         for k,v in self.run_result.outputs.items():
             if isinstance(v,FilterSpec):
                 from .core.filters import impulse_step
@@ -394,10 +403,11 @@ class Studio(W.QMainWindow):
             p=self.plots.addPlot(row=i,col=0,title=k); i+=1; p.showGrid(x=True,y=True,alpha=.2)
             if isinstance(v,Signal):
                 p.setLabel("bottom","Time",units="s"); p.setLabel("left",", ".join(v.units))
+                time=v.time; p.addLegend()
                 for j,a in enumerate(v.data):
                     if self.channel.currentIndex() not in (0,j+1): continue
-                    x,y=minmax(v.time,a.real); p.plot(x,y,pen=pg.mkPen(colors[j%4],width=1.5))
-                    if np.iscomplexobj(a): x,y=minmax(v.time,a.imag); p.plot(x,y,pen=pg.mkPen(colors[(j+1)%4],style=QtCore.Qt.PenStyle.DashLine))
+                    p.plot(time,a.real,pen=pg.mkPen(colors[j%4],width=1.5),name=v.channels[j],autoDownsample=True,downsampleMethod="peak",clipToView=True)
+                    if np.iscomplexobj(a): p.plot(time,a.imag,pen=pg.mkPen(colors[(j+1)%4],style=QtCore.Qt.PenStyle.DashLine),name=v.channels[j]+" Q",autoDownsample=True,downsampleMethod="peak",clipToView=True)
                 if v.metadata.get("generator")=="tone" and v.metadata.get("allow_alias") and abs(v.metadata["frequency_hz"])>float(v.clock.rate)/2:
                     f=v.metadata["frequency_hz"]; t=np.linspace(0,min(float(v.duration),5/abs(f)),1000); ref=v.metadata["peak_amplitude"]*np.cos(2*np.pi*f*t+v.metadata["phase_rad"])
                     if v.metadata["mode"]=="sine": ref=v.metadata["peak_amplitude"]*np.sin(2*np.pi*f*t+v.metadata["phase_rad"])
@@ -423,9 +433,15 @@ class Studio(W.QMainWindow):
                     p.plot(v.frequency_hz[order],a[order],pen=colors[j%4]); kmax=order[int(np.argmax(v.values[j,order]))]; p.plot([v.frequency_hz[kmax]],[a[kmax]],pen=None,symbol="o",symbolSize=8,symbolBrush=colors[j%4])
                 if self.log_frequency.isChecked(): lines.append(f"{k}: log frequency excludes DC and negative bins; linear data unchanged")
                 if v.complex_coefficients is not None and not np.iscomplexobj(v.values):
-                    phase=self.plots.addPlot(row=i,col=0,title=k+" phase (masked at zero)"); i+=1
+                    phase=self.plots.addPlot(row=i,col=0,title=k+" phase (relative display floor)"); i+=1
                     phase.setLabel("bottom","Frequency",units="Hz"); phase.setLabel("left","Phase",units="rad")
-                    for j,a in enumerate(v.phase): phase.plot(v.frequency_hz[order],a.filled(np.nan)[order],pen=colors[j%4],connect="finite")
+                    if self.log_frequency.isChecked(): phase.setLogMode(x=True,y=False)
+                    for j,a in enumerate(v.phase):
+                        if self.channel.currentIndex() not in (0,j+1): continue
+                        coeff=abs(v.complex_coefficients[j]); threshold=float(coeff.max())*1e-12
+                        shown=np.ma.array(a,mask=np.ma.getmaskarray(a)|(coeff<=threshold))
+                        phase.plot(v.frequency_hz[order],shown.filled(np.nan)[order],pen=colors[j%4],connect="finite",symbol="o",symbolSize=3)
+                    lines.append(f"{k}: phase display hides bins ≤ 1e-12 of channel maximum; raw coefficients unchanged")
                 lines.append(f"{k}: {v.scale}; bin={v.metadata['bin_hz']:.6g} Hz; ENBW={v.metadata['enbw_hz']} Hz")
             elif isinstance(v,TimeFrequency):
                 p.setLabel("bottom","Time",units="s"); p.setLabel("left","Frequency",units="Hz")
@@ -457,6 +473,7 @@ class Studio(W.QMainWindow):
             elif isinstance(v,np.ndarray): p.plot(np.asarray(v[0]).real,pen=colors[0])
             else: lines.append(f"{k}: {v}")
         self.plots.setMinimumHeight(max(400,i*220))
+        self.style_axes()
         self.detail.setPlainText("\n".join(lines)+f"\n\nRun ID: {self.run_result.run_id}\n\n"+json.dumps(measurements(self.run_result),indent=2))
     def update_extra_instruments(self):
         self.phasor_timer.stop()
@@ -468,15 +485,17 @@ class Studio(W.QMainWindow):
     def phasor_reset(self,*args):
         if not hasattr(self,"phasor_slider"): return
         s=self.phasor_signals.get(self.phasor_select.currentText())
+        j=max(0,self.channel.currentIndex()-1)
+        self.phasor_bound=max(float(np.max(abs(s.data[min(j,s.data.shape[0]-1)]))),1e-12) if s is not None else 1.
         self.phasor_slider.setRange(0,s.n-1 if s is not None else 0); self.phasor_slider.setValue(0); self.draw_phasor()
     def draw_phasor(self,*args):
         if not hasattr(self,"phasor_plot"): return
         self.phasor_plot.clear(); s=self.phasor_signals.get(self.phasor_select.currentText())
         if s is None: return
-        i=self.phasor_slider.value(); z=s.data[0,i]; bound=max(float(np.max(abs(s.data[0]))),1e-12)
+        i=self.phasor_slider.value(); j=min(max(0,self.channel.currentIndex()-1),s.data.shape[0]-1); z=s.data[j,i]; bound=self.phasor_bound
         self.phasor_plot.setXRange(-bound,bound); self.phasor_plot.setYRange(-bound,bound)
         self.phasor_plot.plot([0,z.real],[0,z.imag],pen=pg.mkPen("#f6b95d",width=3),symbol="o")
-        self.phasor_label.setText(f"Sample {i}, t={s.time[i]:.8g} s, I={z.real:.6g}, Q={z.imag:.6g}; display playback is time-scaled")
+        self.phasor_label.setText(f"Sample {i}, t={float(s.clock.t0+i/s.clock.rate):.8g} s, I={z.real:.6g}, Q={z.imag:.6g}; display playback is time-scaled")
     def toggle_phasor(self):
         if self.phasor_timer.isActive(): self.phasor_timer.stop()
         elif self.phasor_signals: self.phasor_timer.start()
@@ -602,9 +621,17 @@ class Studio(W.QMainWindow):
         run=self.run_result
         scene="chirp" if any(isinstance(v,TimeFrequency) for v in run.outputs.values()) else "filter" if any(isinstance(v,dict) and "response" in v for v in run.outputs.values()) else "waveform"
         self.start_auxiliary("Movie",lambda cancel:render_movie(run,path,scene=scene,cancel=cancel))
+    def style_axes(self):
+        fg="#b9c9d8" if self.dark else "#334155"
+        plots=[p for p in self.plots.ci.items if isinstance(p,pg.PlotItem)]
+        plots.extend(w.getPlotItem() for w in (self.comparison_plot,self.sweep_plot,self.phasor_plot,self.filter_plot))
+        for p in plots:
+            for name in ("bottom","left"):
+                axis=p.getAxis(name); axis.setPen(fg); axis.setTextPen(fg)
     def theme_plots(self):
         bg="#111c2c" if self.dark else "#f4f7fb"
         for widget in (self.graph,self.plots,self.comparison_plot,self.sweep_plot,self.phasor_plot,self.filter_plot): widget.setBackground(bg)
+        self.style_axes()
     def export(self):
         if self.run_result is None: return self.error("Run a project first")
         if self.run_revision!=self.revision and W.QMessageBox.question(self,"Stale result","Export last completed revision, not current project?")!=W.QMessageBox.StandardButton.Yes: return
@@ -615,6 +642,7 @@ class Studio(W.QMainWindow):
     def theme(self):
         self.dark=not self.dark; self.settings.setValue("theme","dark" if self.dark else "light"); self.setStyleSheet("QWidget {background:#162235;color:#e5edf8}" if self.dark else "")
         self.theme_plots()
+        if self.run_result is not None: self.render(); self.draw_comparison(); self.draw_filters(); self.draw_phasor()
     def closeEvent(self,event):
         self.edit_timer.stop(); self.phasor_timer.stop()
         if not self.closing:

@@ -77,7 +77,10 @@ def compile_project(project):
         if "clock" in excluded: allowed.add("fs"); needed.add("fs")
         if set(n["params"])-allowed or needed-set(n["params"]): raise ValidationError("invalid parameter fields: "+k)
         errors=parameter_errors(n["kind"],n["params"])
-        if errors: raise ValidationError("node "+k+" parameter "+ ".".join(map(str,errors[0].path))+": "+errors[0].message)
+        if errors:
+            error=errors[0]; message="node "+k+" parameter "+".".join(map(str,error.path))+": "+error.message
+            if error.validator=="maximum" and list(error.path) in (["n"],["count"]): raise ResourceLimit(message)
+            raise ValidationError(message)
     for e in d["edges"]:
         try: a,ap=e["source"].split("."); b,bp=e["target"].split(".")
         except ValueError as exc: raise ValidationError("invalid port reference") from exc

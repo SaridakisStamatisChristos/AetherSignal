@@ -2,3 +2,10 @@
 
 - Candidate e83a05b4523b34aab99e804935add94c03e81a15, Windows Python 3.12, Actions run 47336888334 job 145054442205: 57 passed, 1 failed. Reproducer: `pytest tests/test_science.py::test_filter_oracles`. Invalid even-tap high-pass FIR is rejected by SciPy but its plain ValueError escapes the required SDK ValidationError boundary. Corrected by translating SciPy design-domain errors to ValidationError without changing the test or threshold. Reverification pending on successor revision.
 - Sandbox has no Qt and no direct GitHub network access. The CI matrix is the actual repository execution path. No platform readiness gate may close on queued or prior-revision jobs.
+
+## R7 closure large-origin oracle repair
+
+- Observed failure: run 47351676038, Ubuntu 3.12 job 145105614463, `test_large_origin_frame_validity`; construction failed before STFT because `t0=10**16` plus 127/1000 seconds requires a rational numerator beyond signed 64-bit bounds.
+- Earliest invalidated phase: verification fixture generation, not clock specification. Do not relax the clock bound.
+- Repair: choose `t0=2**52`, still within the exact rational bound at 1 kHz; assert displayed float coordinates actually collapse before comparing exact integer frame validity and inverse reconstruction. Dependent full matrix required.
+- Actual previous screenshot review: artifact 15848890350 from revision e49d922b, dark 1024 and light 1440 images show clipped lower controls, low-contrast axes, misleading phase clutter and status saying running after completion. Correct via scrollable docks, compact advanced panel, display-only phase mask and final status; recapture all four theme/size combinations.

@@ -17,9 +17,16 @@ def test_studio_smoke(tmp_path):
         from pathlib import Path
         evidence=Path(path); evidence.mkdir(parents=True,exist_ok=True)
     else: evidence=tmp_path
+    assert "Completed" in w.statusBar().currentMessage()
+    assert w.inspector_dock.widget().widgetResizable()
     assert w.grab().save(str(evidence/"studio-dark-1024.png"))
-    w.resize(1440,900); w.theme(); app.processEvents()
+    w.resize(1440,900); app.processEvents()
+    assert w.grab().save(str(evidence/"studio-dark-1440.png"))
+    w.theme(); app.processEvents()
     assert w.grab().save(str(evidence/"studio-light-1440.png"))
+    w.resize(1024,768); app.processEvents()
+    assert w.grab().save(str(evidence/"studio-light-1024.png"))
+    w.resize(1440,900); app.processEvents()
     w.tabs.setCurrentWidget(w.graph); app.processEvents()
     assert w.grab().save(str(evidence/"graph-light-1440.png"))
     w.dirty=False; w.close(); app.processEvents()

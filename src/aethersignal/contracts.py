@@ -46,8 +46,10 @@ def node_schema(kind):
     return {"type":"object","properties":props,"required":required,"additionalProperties":False,"x-inputs":ports,"x-output":result}
 
 def parameter_errors(kind,params):
-    from jsonschema import Draft202012Validator
-    return list(Draft202012Validator(node_schema(kind)).iter_errors(params))
+    from jsonschema import Draft202012Validator, validators
+    checker=Draft202012Validator.TYPE_CHECKER.redefine("integer",lambda checker,value:type(value) is int)
+    validator=validators.extend(Draft202012Validator,type_checker=checker)
+    return list(validator(node_schema(kind)).iter_errors(params))
 
 def graph_diagnostics(project):
     from .engine import REGISTRY,compile_project

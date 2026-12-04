@@ -17,8 +17,9 @@ def test_rational_filter_rate():
         assert filter.fs==Fraction(16000,3)
 
 def test_large_origin_frame_validity():
-    x=Signal(np.arange(128.),Clock(1000,t0=Fraction(10**16)))
+    x=Signal(np.arange(128.),Clock(1000,t0=Fraction(2**52)))
     z=t.stft(x,length=16,hop=4)
+    assert np.unique(z.time_s).size<len(z.time_s)  # Float coordinates collapse; index validity must not.
     indices=np.arange(z.frame_metadata["p_min"],z.frame_metadata["p_max"])*4
     np.testing.assert_array_equal(z.valid_mask,(indices>=8)&(indices+8<=128))
     np.testing.assert_allclose(t.istft(z).data,x.data,atol=1e-10)
