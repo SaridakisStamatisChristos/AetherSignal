@@ -10,7 +10,7 @@ from aethersignal.core.types import ValidationError
 def test_independent_grid_consumer(tmp_path):
     a=grid_sweep([[1],[2]],[[.25],[.5]],42,["complete","failed"],["1"])
     p=tmp_path/"grid"; export_exchange_record(a,p,"sweep")
-    m=json.loads((p/"exchange.json").read_text())
+    m=json.loads((p/"exchange.json").read_text(encoding="utf-8"))
     assert m["record_type"]=="sweep"
     record=next(x for x in m["arrays"] if x["id"]=="metrics")
     np.testing.assert_array_equal(np.load(p/record["path"],allow_pickle=False),[[.25],[.5]])

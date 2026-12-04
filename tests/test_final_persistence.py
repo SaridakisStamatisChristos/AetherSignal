@@ -8,7 +8,7 @@ from aethersignal.export import write_csv,read_csv,write_npy,read_npy,read_wav,i
 
 def test_migration_original_preserved(tmp_path):
     d=catalog()["fourier"].document; d["schema"]="aethersignal.project/0.9"; d.pop("root_seed")
-    source=tmp_path/"old.json"; source.write_text(json.dumps(d)); before=source.read_bytes()
+    source=tmp_path/"old.json"; source.write_text(json.dumps(d),encoding="utf-8"); before=source.read_bytes()
     target=tmp_path/"new.asig"; p=Project.migrate_file(source,target)
     assert source.read_bytes()==before
     assert Project.load(target).hash==p.hash
@@ -31,8 +31,13 @@ def test_pair_rollback(tmp_path,monkeypatch,ext,write,read):
 def test_run_identity_and_overwrite(tmp_path):
     run=Engine().run(catalog()["fourier"]); p=tmp_path/"run"; run.export(p)
     run.export(p,overwrite=True); assert restore_run(p).run_id==run.run_id
-    m=json.loads((p/"run.json").read_text()); m["root_seed"]+=1
-    (p/"run.json").write_text(json.dumps(m))
+    from aethersignal.project import canonical,strict_json
+    manifest=p/"run.json"
+    assert inspect_run(p)["run_id"]==run.run_id
+    m=strict_json(manifest.read_bytes())
+    assert canonical(m)==manifest.read_bytes()
+    m["root_seed"]+=1
+    manifest.write_bytes(canonical(m))
     with pytest.raises(ValidationError,match="identity"): inspect_run(p)
 
 def test_wav_24bit_provenance(tmp_path):
