@@ -43,6 +43,8 @@ class FilterSpec:
         return (len(a)-1)/2 if self.kind=="fir" and (np.allclose(a,a[::-1],atol=1e-14,rtol=1e-12) or np.allclose(a,-a[::-1],atol=1e-14,rtol=1e-12)) else None
 
 def design_fir(taps,cutoff_hz,fs,btype="lowpass",window="hann"):
+    fs=rational(fs)
+    if fs<=0: raise ValidationError("invalid filter clock")
     if type(taps) is not int or not 1<=taps<=16385: raise ValidationError("invalid tap count")
     if isinstance(window,list) and window and isinstance(window[0],str): window=tuple(window)
     try: coefficients=sp.firwin(taps,cutoff_hz,fs=float(fs),pass_zero=btype,window=window)
@@ -50,6 +52,8 @@ def design_fir(taps,cutoff_hz,fs,btype="lowpass",window="hann"):
     return FilterSpec(fs,coefficients,"fir","firwin: half amplitude cutoff")
 
 def design_iir(family,order,btype,cutoff_hz,fs,rp=1.,rs=40.):
+    fs=rational(fs)
+    if fs<=0: raise ValidationError("invalid filter clock")
     if type(order) is not int or not 1<=order<=32: raise ValidationError("invalid order")
     if family not in ("butter","cheby1","cheby2","ellip"): raise ValidationError("invalid family")
     try: a=sp.iirfilter(order,cutoff_hz,rp=rp,rs=rs,btype=btype,ftype=family,fs=float(fs),output="sos")
@@ -57,6 +61,8 @@ def design_iir(family,order,btype,cutoff_hz,fs,rp=1.,rs=40.):
     return FilterSpec(fs,a,"sos",family)
 
 def notch(frequency_hz,q,fs):
+    fs=rational(fs)
+    if fs<=0: raise ValidationError("invalid filter clock")
     if not 0<frequency_hz<float(fs)/2 or not np.isfinite(q) or q<=0: raise ValidationError("invalid notch")
     try: b,a=sp.iirnotch(frequency_hz,q,fs=float(fs))
     except (ValueError,TypeError) as exc: raise ValidationError(str(exc)) from exc
@@ -69,6 +75,7 @@ def response(f,frequency_hz=None,mode="causal"):
     if not isinstance(frequencies,int) and (frequencies.ndim!=1 or not np.all(np.isfinite(frequencies)) or frequencies.size>2**20): raise ValidationError("invalid response grid")
     hz,h=(sp.freqz(a,worN=frequencies,fs=float(f.fs)) if f.kind=="fir" else sp.sosfreqz(a,worN=frequencies,fs=float(f.fs)))
     if mode=="zero_phase": h=abs(h)**2+0j
+    if not np.all(np.isfinite(h)): raise ValidationError("filter response overflow")
     valid=abs(h)>1e-12
     phase=np.angle(h)
     # Unwrap only contiguous valid frequency runs, never across masked zeros.
@@ -124,6 +131,7 @@ def apply(s,f,mode="causal",initial="zero",padtype="odd",padlen=None,state=None)
         effective_pad=padlen if padlen is not None else (3*len(a) if f.kind=="fir" else 3*(2*len(a)+1-min(np.count_nonzero(a[:,2]==0),np.count_nonzero(a[:,5]==0))))
         if padtype is None: effective_pad=0
     info={"operation":"filter","realization":f.kind,"label":f.label,"mode":mode,"initial":initial,"padtype":padtype,"padlen":int(effective_pad),"transient_samples":min(s.n,transient),"transient_exact":exact,"interior_start":min(s.n,max(effective_pad,transient)) if mode=="zero_phase" else min(s.n,transient) if initial=="zero" else 0,"interior_end_exclusive":max(0,s.n-max(effective_pad,transient)) if mode=="zero_phase" else s.n,"interior_is_estimate":mode=="zero_phase" or not exact,"max_pole_radius":f.max_pole_radius,"effective_magnitude":"abs(H)^2" if mode=="zero_phase" else "abs(H)"}
+    if info["interior_end_exclusive"]<info["interior_start"]: info["interior_end_exclusive"]=info["interior_start"]
     return s.replace(y,metadata={**s.metadata,"filter":info})
 
 def manual_fir(coefficients,fs):

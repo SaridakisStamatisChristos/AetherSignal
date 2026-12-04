@@ -66,6 +66,7 @@ register("pass",{"in":"signal"},"signal",lambda p,i,s,n:i["in"],lambda s:s,("s",
 def compile_project(project):
     d=project.document; nodes={n["id"]:n for n in d["nodes"]}
     if not nodes or not d["outputs"]: raise ValidationError("select at least one graph output before running")
+    from .contracts import parameter_errors
     incoming={k:{} for k in nodes}; deps={k:set() for k in nodes}
     for k,n in nodes.items():
         if n["kind"] not in REGISTRY: raise ValidationError("unknown node kind: "+n["kind"])
@@ -75,6 +76,8 @@ def compile_project(project):
         needed={name for name in allowed if params[name].default is inspect.Parameter.empty}
         if "clock" in excluded: allowed.add("fs"); needed.add("fs")
         if set(n["params"])-allowed or needed-set(n["params"]): raise ValidationError("invalid parameter fields: "+k)
+        errors=parameter_errors(n["kind"],n["params"])
+        if errors: raise ValidationError("node "+k+" parameter "+ ".".join(map(str,errors[0].path))+": "+errors[0].message)
     for e in d["edges"]:
         try: a,ap=e["source"].split("."); b,bp=e["target"].split(".")
         except ValueError as exc: raise ValidationError("invalid port reference") from exc
@@ -117,6 +120,9 @@ def compile_project(project):
         elif kind in ("resample","decimate_naive"):
             x=ins["in"]; up=p.get("up",1); down=p["down"]
             if type(up) is not int or type(down) is not int or min(up,down)<1: raise ValidationError("invalid resampling ratio")
+            from math import gcd
+            g=gcd(up,down)
+            if kind=="resample" and max(up//g,down//g)>10000: raise ResourceLimit("resampling factor limit at "+k)
             n=(x[1]*up+down-1)//down; admit(x[3],n,arrays=4)
             meta[k]=(x[0].converted(up,down),n,x[2],x[3])
         elif kind=="frequency":
@@ -171,7 +177,13 @@ def compile_project(project):
             n=(count if p.get("scheme","qpsk")=="bpsk" else (count+1)//2)*spb; admit(1,n,arrays=5)
             retained=n*16+count*32; temporary=retained*3
         elif typ=="filter":
-            retained=16*p.get("taps",128) if type(p.get("taps",128)) is int else 4096; temporary=retained*4
+            count=len(p.get("coefficients",[]))
+            if kind=="manual_fir" and not 1<=count<=16385 or kind=="manual_sos" and not 1<=count<=32: raise ValidationError("invalid manual filter length")
+            retained=max(4096,16*p.get("taps",128),count*48); temporary=retained*4
+        elif kind=="frequency_measurement":
+            x=ins["in"]; retained=x[1]*x[3]*24; temporary=retained*2
+        elif kind=="ridge":
+            x=ins["in"]; retained=x[1]*32; temporary=retained*2
         elif typ=="response":
             n=len(p["frequency_hz"]) if p.get("frequency_hz") is not None else 2048
             retained=n*80; temporary=retained*3
@@ -182,7 +194,20 @@ def compile_project(project):
             if uses[a]==0: live-=estimated[a]
     return nodes,incoming,order,selected
 
+def _finite_output(v):
+    if isinstance(v,np.ma.MaskedArray):
+        if not np.all(np.isfinite(v.compressed())): raise NumericalError("nonfinite valid measurement")
+    elif isinstance(v,np.ndarray):
+        if not np.all(np.isfinite(v)): raise NumericalError("nonfinite numerical output")
+    elif isinstance(v,dict):
+        for x in v.values(): _finite_output(x)
+    elif isinstance(v,(tuple,list)):
+        for x in v: _finite_output(x)
+    elif isinstance(v,(float,complex,np.number)):
+        if not np.isfinite(v): raise NumericalError("nonfinite scalar measurement")
+
 def _bytes(v):
+    if isinstance(v,np.ma.MaskedArray): return v.nbytes+np.ma.getmaskarray(v).nbytes
     if isinstance(v,np.ndarray): return v.nbytes
     if isinstance(v,dict): return sum(_bytes(x) for x in v.values())
     if isinstance(v,(tuple,list)): return sum(_bytes(x) for x in v)
@@ -222,6 +247,7 @@ class Engine:
             n=nodes[k]; fn=REGISTRY[n["kind"]][2]
             try:
                 value=project.asset(n["params"]["asset"]) if n["kind"]=="samples" else fn(n["params"],{p:cache[a] for p,a in incoming[k].items()},d["root_seed"],k)
+                _finite_output(value)
                 value=freeze(value)
             except (ResourceLimit,NumericalError,ClockMismatch,Cancelled): raise
             except (TypeError,ValueError,OverflowError,KeyError) as exc: raise ValidationError(f"node {k}: {exc}") from exc

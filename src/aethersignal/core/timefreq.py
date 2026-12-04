@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import numpy as np
 from scipy.signal import ShortTimeFFT
-from .types import Signal, readonly, ValidationError, ResourceLimit, MAX_BYTES, freeze
+from .types import Signal, readonly, ValidationError, ResourceLimit, MAX_BYTES, freeze, NumericalError
 from .spectrum import window_array
 
 @dataclass(frozen=True,eq=False)
@@ -18,10 +18,9 @@ class TimeFrequency:
     @property
     def valid_mask(self):
         m=self.frame_metadata
-        centers=self.time_s-float(self.original.clock.t0)
-        left=centers-m["window_mid"]/float(self.original.clock.rate)
-        right=left+(len(m["window"])-1)/float(self.original.clock.rate)
-        return (left>=-1e-12)&(right<=float(self.original.duration)-1/float(self.original.clock.rate)+1e-12)
+        centers=np.arange(m["p_min"],m["p_max"],dtype=np.int64)*m["hop"]
+        left=centers-m["window_mid"]
+        return (left>=0)&(left+len(m["window"])<=self.original.n)
 
 def _transform(fs,window,hop,nfft,mode):
     return ShortTimeFFT(np.asarray(window),hop,fs=fs,fft_mode=mode,mfft=nfft)
@@ -39,12 +38,15 @@ def stft(s,window="hann",length=256,hop=64,nfft=None,sides="auto"):
     X=tr.stft(s.data,padding="zeros",axis=-1)
     P=abs(X)**2/(fs*np.dot(w,w))
     if one: P[:,1:-1 if m%2==0 else None,:]*=2
+    if not np.all(np.isfinite(X)) or not np.all(np.isfinite(P)): raise NumericalError("STFT overflow")
     metadata={"window":w.tolist(),"window_mid":tr.m_num_mid,"hop":hop,"nfft":m,"fft_mode":mode,"n":s.n,"padding":"zeros","invertible":bool(tr.invertible),"p_min":tr.p_min,"p_max":tr.p_max(s.n)}
     return TimeFrequency(readonly(tr.t(s.n)+float(s.clock.t0)),readonly(tr.f),readonly(X),readonly(P),metadata,s)
 
 def istft(result):
     m=result.frame_metadata
     tr=_transform(float(result.original.clock.rate),m["window"],m["hop"],m["nfft"],m["fft_mode"])
+    expected=(result.original.data.shape[0],tr.f_pts,tr.p_max(m["n"])-tr.p_min)
+    if result.coefficients.shape!=expected or m["n"]!=result.original.n: raise ValidationError("incompatible STFT coefficient shape")
     if not tr.invertible: raise ValidationError("noninvertible STFT")
     y=tr.istft(result.coefficients,k0=0,k1=m["n"],f_axis=-2,t_axis=-1)
     return result.original.replace(y)

@@ -5,6 +5,8 @@ from .core.types import ValidationError
 INTEGER={"n","nfft","length","hop","segment","taps","order","up","down","index","width","harmonics","count","samples_per_symbol","samples","padlen","channel"}
 BOOLEAN={"allow_alias","bandlimited","step","shift","suppressed","allow_overmodulation","interior_only"}
 NUMBER={"frequency_hz","amplitude","phase_rad","f0","f1","sigma","mean","fc","mu","carrier","phase","deviation","q","rp","rs","ebn0_db","bandwidth_hz"}
+POSITIVE={"n","nfft","length","hop","segment","taps","order","up","down","width","harmonics","count","samples_per_symbol"}
+NONNEGATIVE={"index","samples","padlen","channel","sigma","mu","deviation","bandwidth_hz"}
 def node_schema(kind):
     from .engine import REGISTRY
     ports,result,_,signature,excluded=REGISTRY[kind]
@@ -19,6 +21,15 @@ def node_schema(kind):
         elif key in ("window",): schema={"type":["string","array"]}
         elif key=="fs": schema={"type":["number","string","object"]}
         else: schema={"type":"string"}
+        if key in POSITIVE: schema["minimum"]=1
+        elif key in NONNEGATIVE: schema["minimum"]=0
+        if key=="n": schema["maximum"]=2**22
+        if key=="harmonics": schema["maximum"]=1024
+        if key=="taps": schema["maximum"]=16385
+        if key=="order": schema["maximum"]=32
+        if key=="count": schema["maximum"]=2**20
+        if key=="q": schema["exclusiveMinimum"]=0
+        if key=="ebn0_db": schema.update(minimum=-100,maximum=100)
         if p.default is inspect.Parameter.empty: required.append(key)
         else:
             schema["default"]=p.default
@@ -29,9 +40,14 @@ def node_schema(kind):
         props["fs"]={"type":"object","required":["num"],"properties":{"num":{"type":"integer","minimum":1},"den":{"type":"integer","minimum":1},"t0":{}},"additionalProperties":False}
         required.append("fs")
     # These are type schemas; operation-specific physical domains remain kernel checks.
-    if kind=="apply": props["initial"]["enum"]=["zero","steady","explicit"]
-    if kind=="symbols": props["scheme"]["enum"]=["bpsk","qpsk"]
+    enums={"tone":{"mode":["real","complex","sine"]},"waveform":{"kind":["square","triangle","saw"]},"chirp":{"mode":["real","complex"]},"noise":{"mode":["real","complex"],"distribution":["normal","uniform"]},"spectrum":{"mode":["amplitude","density","power","raw"],"sides":["auto","one","two"],"detrend":["none","constant","linear"]},"welch":{"sides":["auto","one","two"],"detrend":["none","constant","linear"]},"stft":{"sides":["auto","one","two"]},"apply":{"initial":["zero","steady","explicit"],"mode":["causal","zero_phase"],"padtype":["odd","even","constant",None]},"response":{"mode":["causal","zero_phase"]},"symbols":{"scheme":["bpsk","qpsk"]},"fm":{"mode":["real","complex"]},"resample":{"padtype":["constant","line","mean"]},"fir":{"btype":["lowpass","highpass","bandpass","bandstop"]},"iir":{"family":["butter","cheby1","cheby2","ellip"],"btype":["lowpass","highpass","bandpass","bandstop"]},"correlation":{"normalization":["raw","biased","unbiased","coefficient"]},"convolution":{"mode":["full","same","valid"]},"convolution_details":{"mode":["full","same","valid"]}}
+    for key,choices in enums.get(kind,{}).items(): props[key]["enum"]=choices
+    if kind=="apply": props["padtype"]["type"]=["string","null"]
     return {"type":"object","properties":props,"required":required,"additionalProperties":False,"x-inputs":ports,"x-output":result}
+
+def parameter_errors(kind,params):
+    from jsonschema import Draft202012Validator
+    return list(Draft202012Validator(node_schema(kind)).iter_errors(params))
 
 def graph_diagnostics(project):
     from .engine import REGISTRY,compile_project
@@ -40,7 +56,7 @@ def graph_diagnostics(project):
     d=project.document; nodes={n["id"]:n for n in d["nodes"]}; errors=[]; linked=set(); deps={k:set() for k in nodes}
     def add(code,where,message): errors.append({"code":code,"location":where,"message":str(message)})
     for k,n in nodes.items():
-        for e in Draft202012Validator(node_schema(n["kind"])).iter_errors(n["params"]): add("PARAMETER",k+"."+".".join(map(str,e.path)),e.message)
+        for e in parameter_errors(n["kind"],n["params"]): add("PARAMETER",k+"."+".".join(map(str,e.path)),e.message)
     for e in d["edges"]:
         a,_,ap=e["source"].partition("."); b,_,bp=e["target"].partition(".")
         if a not in nodes or b not in nodes or ap!="out": add("REFERENCE",e["target"],"unknown port"); continue

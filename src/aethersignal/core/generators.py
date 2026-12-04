@@ -9,7 +9,9 @@ def rng_for(seed, node_id):
     entropy = np.frombuffer(hashlib.sha256(node_id.encode("utf-8")).digest(),dtype="<u4").tolist()
     return np.random.Generator(np.random.PCG64(np.random.SeedSequence([seed,*entropy])))
 
-def fold(f, fs): return (f+fs/2)%fs-fs/2
+def fold(f, fs):
+    remainder=f%fs
+    return remainder-fs if remainder>=fs/2 else remainder
 
 def tone(clock, n, frequency_hz, amplitude=1., phase_rad=0., unit="1", mode="real", allow_alias=False):
     admit(1,n,arrays=4)
@@ -17,7 +19,7 @@ def tone(clock, n, frequency_hz, amplitude=1., phase_rad=0., unit="1", mode="rea
     if mode not in ("real","complex","sine") or not np.all(np.isfinite([frequency_hz,amplitude,phase_rad])):
         raise ValidationError("invalid tone parameters")
     if abs(frequency_hz)>fs/2 and not allow_alias: raise ValidationError("above Nyquist; explicit alias mode required")
-    theta=2*np.pi*((fold(frequency_hz,fs) if abs(frequency_hz)>fs/2 else frequency_hz)/fs)*np.arange(n)+phase_rad
+    theta=2*np.pi*((fold(frequency_hz,fs) if abs(frequency_hz)>fs/2 else frequency_hz)/fs)*np.arange(n)+phase_rad%(2*np.pi)
     a = np.exp(1j*theta) if mode=="complex" else np.sin(theta) if mode=="sine" else np.cos(theta)
     return Signal(amplitude*a,clock,(unit,),metadata={"generator":"tone","frequency_hz":float(frequency_hz),"folded_hz":float(fold(frequency_hz,fs)),"allow_alias":bool(allow_alias),"peak_amplitude":float(amplitude),"phase_rad":float(phase_rad),"mode":mode})
 
@@ -28,7 +30,8 @@ def waveform(clock,n,frequency_hz,kind="square",amplitude=1.,phase_rad=0.,unit="
         raise ValidationError("invalid waveform frequency")
     if kind not in ("square","triangle","saw") or type(harmonics) is not int or not 1<=harmonics<=1024:
         raise ValidationError("invalid waveform kind/harmonic count")
-    theta=2*np.pi*frequency_hz/fs*np.arange(n)+phase_rad
+    if bandlimited and frequency_hz>=fs/2: raise ValidationError("bandlimited source requires fundamental below Nyquist")
+    theta=2*np.pi*(fold(frequency_hz,fs)/fs if not bandlimited and frequency_hz>fs/2 else frequency_hz/fs)*np.arange(n)+phase_rad%(2*np.pi)
     if not bandlimited:
         a=sp.square(theta) if kind=="square" else sp.sawtooth(theta,width=.5 if kind=="triangle" else 1)
     else:
